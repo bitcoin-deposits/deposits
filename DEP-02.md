@@ -302,6 +302,7 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 354 | source_ledger_id | 32 | DormancyAccept (optional; the source ledger, so members can find its notice) |
 | 356 | uncredited_proof | variable | ObligationRecord (DEP-06; the UncreditedOnchainPayment proof JSON, payment form) |
 | 358 | rotation_rungs | variable | QuorumBegin (DEP-03 §Fee ladder; repeated txid(32), rung 0 first, internal byte order) |
+| 375 | max_op_expiry_blocks | 4 | QuorumBegin (odd, optional; DEP-05 §Operation expiry window: the most blocks past an update's `block_height` its depositor-signed operation's `expiry` may reach and still oblige a member to cosign. Absent: no window) |
 | 360 | challenged_ledger_id | 32 | QuorumChallenge (the ledger whose vault was spent) |
 | 362 | challenged_txid | 32 | QuorumChallenge (the spend, internal byte order) |
 | 364 | challenged_anchor | 32 | QuorumChallenge (the spend's anchor `H`, DEP-03 §On-Chain State Anchor) |

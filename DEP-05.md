@@ -259,6 +259,37 @@ above. Vector: `expiry_dispute_ends.json` (its `ruleset` cases).
 
 If any check fails, the member MUST refuse to co-sign. The chain continuity check (1) is the primary defense against parallel chains — if the operator has published a non-conforming update that the member rejected, subsequent updates will have a different `previous_hash` and the member will refuse.
 
+### Operation expiry window
+
+A `QuorumBegin` MAY carry `max_op_expiry_blocks` (DEP-02 TLV 375, odd, optional): the quorum's
+window for the `expiry` of the depositor-signed operations it cosigns (DEP-17 §nonce and expiry).
+The operator records it when it forms or rotates a quorum; it governs until the next
+`QuorumBegin`. The suggested default is 1008 blocks.
+
+- **Within the window a member MUST cosign.** An operation whose `expiry` is at most the carrying
+  update's `block_height` plus `max_op_expiry_blocks` is no ground for refusal: a member cosigns
+  it if it passes every other check above, and an operator accepts the request that carries it. A
+  `CosignRefusal` that cites the window for such an operation is an unfounded refusal (DEP-19 §9).
+- **Past the window a member MAY refuse.** It is not obliged to cosign, and the operator is not
+  obliged to accept the request. If the quorum cosigns such an operation anyway, it folds and
+  conforms like any other.
+- **No conformance rule reads the window.** The fold and every conformance check accept any
+  `expiry`; only DEP-17's two rules judge it (an `expiry` below the update's `block_height`, and
+  nonce uniqueness). A quorum whose `QuorumBegin` carries no window, every quorum seated before
+  this field existed included, obliges its members to cosign whatever `expiry` an otherwise valid
+  operation carries, as before.
+
+A wallet signs an `expiry` within the window of the quorum it is addressing; its default is its
+chain tip plus 144 blocks, capped at that window. The height is the one DEP-17's expiry rule
+reads: the carrying update's `block_height`, which DEP-02 §Block height and hash bounds to the
+operator's tip. Vector: `cosign_expiry_window.json` (the decision); the TLV encoding is in
+`quorum_begin_expiry_window.json`.
+
+(Signet soak, 2026-12-08: the reference clients signed `expiry = u32::MAX` on every operation, so
+no accepted nonce ever expired. One deposit on ref4 held 68,672 of them, and the operator's
+cost per operation grew with that set until its nodes used two to five cores at constant
+traffic.)
+
 ### Cosignature Threshold
 
 The number of distinct quorum-member cosignatures an update requires depends on the operation's *class* and the *lifecycle tier* at the update's `block_height`. See §Lifecycle below for the full schedule.
