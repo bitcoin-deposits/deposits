@@ -395,7 +395,12 @@ A UTXO pledged in one live `DisputeArmed` MUST NOT be pledged in another dispute
 claim to land spends it, and every other claim built on it is then invalid, so the armer can
 never claim those lotteries (regtest, 2026-11-19: a member pledged one coin to several disputes
 and lost a won round-2 claim to `bad-txns-inputs-missingorspent`). An armer re-arming the same
-dispute keeps its earlier pledge while it is unspent.
+dispute keeps its earlier pledge while it is unspent and no live `DisputeArmed` of its in another
+dispute pledges it: a yield frees the pledge (§"When a pledge is live"), another dispute may pledge
+the coin meanwhile, and the later round's arm then pledges a different coin. A later round's arm that
+declares a coin holds it from that arm, so no other dispute may pledge it (regtest 1209, `rearm`: a
+member yielded round 1 of b18ea614, pledged the freed coin to c9009227, then re-armed b18ea614 and
+won round 2; the two disputes' claims needed one coin). Vector `pledge_pick.json` (its `this` cases).
 
 **When a pledge is live.** A pledge is live from the `DisputeArmed` that declares it until the
 dispute ends for its armer, which is the first of:
@@ -790,7 +795,13 @@ collateral always covers it. Its shape is fixed too: version 2, nLockTime 0; inp
 output with nSequence `LOTTERY_REVEAL_CSV = 72` when spent through a revealer-subset leaf, else
 `0xfffffffd`; input 1 the declared replacement collateral at its declared value, `0xfffffffd`
 (absent only for a sole participant that declared none); one output to `target_reserves` of
-`lottery + collateral − claim_fee_floor`.
+`lottery + collateral − claim_fee_floor`. The declaration is the claimant's arm for the round whose
+lottery output input 0 spends: of its first four arms (every round counted, §Eligibility snapshot),
+the latest of that round. An earlier round's pledge is never it, unless that arm declares the same
+coin again: a yield freed the earlier pledge and another dispute may hold it, and a claim that spends it
+is a `WinnerCollateralDeviation` (regtest 1209, `rearm`: a round-2 claim spent the round-1 pledge,
+and another dispute's claim that needed that coin was refused 140 times). Vector
+`claim_collateral.json`.
 
 ### Claim transaction (multi-input)
 
