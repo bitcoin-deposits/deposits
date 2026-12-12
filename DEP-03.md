@@ -505,7 +505,12 @@ chained after it, so a continuation shares its fork's chain. Its other `DisputeE
 update on another of its forks take no part: they name no fork point, their grounds are not
 counted, and an arm on a superseded fork is no arm of the dispute even above the counted fork
 point. A disputant with no `DisputeEnter` whose `last_valid_sequence` is at or above Q takes no
-part.
+part. A reader that rebuilds the dispute from what a relay holds MUST therefore hold every update on
+the counted chain, not only the arms: an update it did not fetch between a `DisputeEnter` and an arm
+(a `QuorumAddMember`, an `ObligationRecord`) breaks the chain, and the arm is then on no counted
+chain. (Regtest, 2026-12-12: deposits-rust fetched the dispute's updates by operation type, arms but
+not the updates before them, so it found none of its own arms and neither claimed nor yielded a
+lottery it had won. Vector `dispute_scope.txt`, `withheld-link-drops-the-arm`.)
 
 The counted entry is a function of the **set** of the ledger's updates, never of the order a
 member received them in (ruled 2026-11-24; two honest members receive them in different orders).
