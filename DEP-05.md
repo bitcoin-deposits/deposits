@@ -335,6 +335,19 @@ waiting is still valid for that `cosign_data`.
 Without this rule a member that answers in 12 s, behind a burst of relay traffic, is never counted
 against a 10 s deadline. Each retry is a new request, which arrives as late as the one before it.
 
+- **Catching up to answer.** A cosign request for sequence `s` is not authenticated until the member
+  has checked the update it carries, and anyone can publish one. A member whose replica is at `h` MAY
+  fetch the missing updates from the relays before answering, but only when `1 <= s - 1 - h <= 4`, no
+  fetch of that ledger is already running, and at least 2 s have passed since the last one it started
+  for that ledger. Otherwise it answers from its replica as it stands (a refusal, if it is behind),
+  and leaves a wider gap to its ordinary resync. It MUST NOT wait for its own chain tip to reach the
+  request's `block_height` when that height is more than 6 blocks above it (DEP-02 §Co-signing). Vector:
+  `catchup_gate.json`.
+
+Without that bound every request ahead of a member was a relay fetch on the member's one cosign lane,
+whoever sent it (red team, 2026-12: deposits-rust fetched on every such request, and cl-deposits
+fetched any gap and waited up to 10 s for a far-future `block_height` first).
+
 ### Conformance
 
 Co-signing without state validation is non-conforming — a member who co-signs an update that violates obligation limits is complicit in the violation and may have their own collateral slashed on their own ledger(s).
