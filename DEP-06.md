@@ -118,7 +118,7 @@ For `UnauthorizedVaultSpend`, `accused_pubkey` is one witness signer, `ledger_id
     evidence_bytes = ascii_hex(spent_ledger_id) || u64_le(governing_quorumbegin_seq) || ascii_hex(spend_tx) || spend_block_hash
                   [ || ascii_hex(challenge_update) || lapse_block_hash ]          ; lapsed form only
 
-where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof also carries each spent input's prevout (`sats:script_pubkey_hex`, needed for the BIP-341 sighash); these are not hashed, since the transaction commits to them. A verifier rebuilds the reserves from the spent ledger's operator and the `QuorumBegin` at `governing_quorumbegin_seq`, finds the input spending its vault (output 0 of any rung that `QuorumBegin` names, DEP-03 §Fee ladder), matches the witness leaf and control block to a tier, verifies the witness signatures to that tier's threshold, and requires the accused among the signers and the block on its chain. The block is a confirmation, not a date: a verifier that cannot find it (reorganised out, or not yet seen) neither accepts the proof nor holds anything against anyone, and a watcher whose spend's block is reorganised out re-checks the spend and proves it again from the block that confirms it. Then, by form:
+where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof also carries each spent input's prevout (`sats:script_pubkey_hex`, needed for the BIP-341 sighash); these are not hashed, since the transaction commits to them. A verifier rebuilds the reserves from the spent ledger's operator and the `QuorumBegin` at `governing_quorumbegin_seq`, finds the input spending its vault (output 0 of any rung that `QuorumBegin` names, DEP-03 §Fee ladder), matches the witness leaf and control block to a tier, verifies the witness signatures to that tier's threshold, and requires the accused among the signers and the spend in the named block on its own chain. It reads the transaction there itself, as it reads a payment (§The payment): that the block is on its chain says nothing of what the block holds. The spend's height, wherever these rules use it (the start of a challenge's window, the eligibility cut of a confiscation answer), is that block's, so a prover never chooses when the spend happened. A block on the verifier's chain that does not hold the spend rejects the proof. The block is a confirmation, not a date: a verifier that cannot find it (reorganised out, or not yet seen) neither accepts the proof nor holds anything against anyone, and a watcher whose spend's block is reorganised out re-checks the spend and proves it again from the block that confirms it. A verifier whose chain did not answer (the lookup failed, or it reads no transactions) reaches no verdict: it keeps the proof and judges it again later, and counts it neither as grounds nor against them meanwhile. A verifier judges what the accused signed (the witness, the ruleset, the accused among the signers) before it asks its chain, so a proof that fails there is rejected whatever the chain says. (Found 2026-12: both implementations asked only whether the named block was on the chain. A copy of a real confiscation's proof naming a block from before its arms rebuilt no lottery, found no answer, and convicted the confiscation's honest signers on a challenge the accuser had signed itself; a signed rung that never confirmed could be proven in any block.) Vector: `vault_spend_anchor.txt` (`chain` lines). Then, by form:
 
 - **Unanchored** (no challenge fields): the spend's last output is not an anchor, a zero-value
   output whose script is exactly `6a20` followed by 32 bytes. Nothing else is needed: the rules
@@ -161,7 +161,17 @@ the copy. A verifier, and a node judging what it receives, therefore holds to th
 - A `WinnerCollateralDeviation` accuses the key that made both the arm and the claim: the arm's
   signature verifies under the accused, and the claim is the accused's own (the claimant its witness
   names, §Phase 4). An arm in someone's name, or an armer's real arm beside another winner's claim,
-  proves nothing.
+  proves nothing. Nor does the accused's own arm of another lottery: the declaration a claim answers
+  to is the arm its lottery was built from (DEP-03 §Claim transaction), and the claim shows which
+  that is, its leaf holding for the claimant's key that arm's `commitment_hash`. An arm with any
+  other `commitment_hash` (of another ledger's dispute, or another round) is rejected, however the
+  claim differs from what it declares. A sole participant's leaf holds a key and no commitment, so
+  this evidence ties its claim to no arm and convicts no one. The claim is read in the block
+  `claim_block_hash` of the verifier's own chain, as a vault spend is (§`UnauthorizedVaultSpend`
+  above): absent from it the proof is rejected, and a chain that did not answer is no verdict.
+  (Found 2026-12: the reference bound the claim to no arm and read no block, so an honest winner's
+  older arm beside its claim of another lottery, or a claim it signed and never confirmed, read as
+  a deviation.)
 - A transaction's witness is not covered by its txid. A key signed a spend only if its signature in
   the witness verifies over the script-path sighash with the prevouts the proof carries; 64 bytes in
   its slot do not say so.

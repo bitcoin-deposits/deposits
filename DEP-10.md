@@ -35,6 +35,31 @@ and confirms at a height ≤ `deadline_block`, and need not credit it otherwise.
 offer's maximum; below its minimum it is not credited). An output confirmed by the deadline that is
 not credited is the uncredited-payment evidence of DEP-06, whenever the completion arrives.
 
+*Every payment, told or not.* That evidence is the cosigned offer and the output on the chain; it does
+not show that a completion was sent, nor what the operator has since made of the offer. So:
+
+- Every output that pays the offer's address and confirms by its deadline is owed its own credit, once:
+  a second payment to the address, and a second output of one transaction, as the first. The
+  operator tells a payment it has credited by the `OnchainCredit` on its ledger, not by the offer's
+  state.
+- The operator MUST credit such an output within the ledger's `service_response_blocks` of its
+  confirmation whether or not anyone names it. It therefore watches the address of every offer it has
+  had cosigned, and keeps the offer across restarts, until the deadline has passed and its chain can
+  show no further payment confirmed by it.
+- An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
+  its deadline. Only the deadline ends an offer.
+- A payment is owed its credit whether or not its output has since been spent: the evidence names
+  the output in its block, not a coin. The set of unspent outputs does not show a payment spent
+  before the operator looked, so the watch reads the blocks themselves: each block once, its
+  outputs matched against the address of every watched offer, from the height the offer was made
+  at. It keeps its place across restarts, and after a reorganisation reads again from the fork.
+
+(Found 2026-12: deposits-rust credited the first payment it found and then held the offer completed,
+refused a completion of an offer it had marked expired, and credited only the first of two outputs of
+one transaction; cl-deposits kept offers in memory, so after a restart a completion met an unknown
+offer, and watched no address. In each case an honest operator left a real payment uncredited and the
+proof of it was true.)
+
 The wallet retains the offer, cosignature, and co-signer pubkey as evidence. If the operator does not credit the deposit after sufficient confirmations, this evidence is used to construct a fraud proof (see DEP-06).
 
 ### Credit (disc 35)
