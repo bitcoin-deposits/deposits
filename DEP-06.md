@@ -101,7 +101,8 @@ deadline is **never carried**: it is the receiver's governing `service_response_
 accept — the largest value declared (`QuorumAddMember`) by a member of the `QuorumBegin` governing
 the accept's sequence, 72 if none — read from the receiver's history; a verifier ignores any
 deadline a proof carries. A verifier requires: both source updates the same operator's on one
-ledger, the notice first; the accept the accused's on `ledger_id` and in its history; the
+ledger, the notice first; the accept the accused's on `ledger_id`, in its history, and naming its
+source (`source_ledger_id`, 354): one that names none is evidence against nobody (2026-12-16); the
 `QuorumBegin`'s `migration_receiver` the accused; that the two show a migration that paid that accept
 (§The migration), confirmed in the named block; that both are on the source ledger's own chain (§The
 migration, *The source's chain*); `proof_update` signed by the accused on `ledger_id`,
