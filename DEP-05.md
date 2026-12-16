@@ -238,6 +238,33 @@ ground as the record shows it: it is a `quorum_expired` dispute iff it carries a
 after the label rule above was fixed, because the records were older than the fix.) Vector:
 `dispute_ground.json`.
 
+**After a late rotation** (member policy; it judges nothing and changes no verdict). A rotation can
+confirm long after the `quorum_expiry` its `QuorumBegin` records: its rungs waited for signatures, or
+its operator was down. The operator then holds a vault already past its expiry, and needs time to
+land the next rotation, with a fresh one. A member SHOULD NOT act on the expiry of a `QuorumBegin`
+that records a rotation (enter a `quorum_expired` dispute, publish its proof, arm, propose a
+confiscation or sign one) below height `from`:
+
+- once a rung of that rotation is in a block, `from` is that block's height plus
+  `service_response_blocks`, the largest a seated member declared and 72 when none did;
+- while no rung is, `from` is the height at which the member itself first found the expired quorum's
+  rotation unconfirmed, plus the same number. A rotation kept out of every block therefore holds
+  nobody for longer than that.
+
+That is at most one wait before the confirmation and one after it, for each recorded `QuorumBegin`.
+A further `QuorumBegin` takes its quorum's cosignatures at the tier then open, and its
+`quorum_expiry` is above its own height and at or below every `membership_until` its members
+consented to, so a series of them holds the members for no longer than the commitments they signed,
+and two waits. Only this ground waits: a dispute on any other never does. A confiscation made sooner
+by members that did not wait is exactly as valid. (Copies of the signet soak, 2026-12-16: the
+rotations of ledgers B and H, recorded months of blocks earlier, completed at last, and members
+confiscated the new vaults one and two blocks after they confirmed.) Vector: `expiry_wait.json`.
+
+A dispute that forked below such a `QuorumBegin` is no ground for taking the vault it made either: a
+confiscation spends the vault of the `QuorumBegin` governing the fork point (DEP-06 §Authorised
+confiscation), and one that spends the later vault answers no challenge, so a member MUST NOT arm on,
+propose or sign it. Vector: `confiscation_later_vault.txt`.
+
 **When a `quorum_expired` dispute ends.** Its ground is the expiry of the `QuorumBegin` governing at
 its `last_valid_sequence`. Re-establishment answers exactly that ground: once the operator's chain
 holds a `QuorumBegin` after the dispute's `last_valid_sequence`, the dispute is over unless its
