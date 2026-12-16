@@ -171,6 +171,8 @@ Each quorum member independently signs the update content and their own ledger's
 
 The operator collects the threshold of co-signatures specified in DEP-05 §Lifecycle (within the active period this is `floor(n/2) + 1`; past `quorum_expiry` it cascades through the tier schedule and only authorizes establishment operations) before finalizing the update. Each cosigner independently validates the operation against their local state replica and verifies chain continuity from their validated tip before signing.
 
+**What a replica takes.** Anyone can publish under a ledger's tag. Before an update changes a replica's state, its stored history or a dispute decision, whichever way it came (the live subscription, a relay fetch, a catch-up, an import, `previous_updates`), the replica MUST check that its hash is its own, that the operator's signature verifies, that every cosignature it carries verifies, and that enough distinct members of the quorum signed for DEP-05 §Lifecycle at the update's `block_height` (a member's `DisputeEnter` and its own fork need none). The cosignatures are checked each, not only counted: the operator does not sign their `member_ledger_hash`, so a copy altered there keeps a valid operator signature under another `chain_hash`. An update that fails is passed over: it accuses no one, and it MUST NOT stop the replica from taking the genuine update at the same sequence. One the operator did sign, refused only for want of cosignatures, is still its word: with another it signed for that sequence it is an `Equivocation` (DEP-06), whichever came first and whether or not the replica could apply either. Vector: `update_acceptance.json`.
+
 ### Operator
 
     digest = tagged_hash("deposits/operator-update/v2",
@@ -482,12 +484,15 @@ Wire format: the `Batch` op's TLV body carries a single `BATCH_OPS` field (tag 2
 
 Each inner op is encoded as a standalone TLV-LedgerOperation; the outer Batch's TLV simply concatenates them with framing.
 
-**Admission gates** (enforced both at TLV decode and at `validate_operation`):
+**Admission gates** (enforced at TLV decode, so an update whose batch breaks one carries no operation at all and no replica takes it):
 
 - **Non-empty.** A batch with zero inner ops is rejected.
 - **Bounded.** A batch with more than `MAX_BATCH_OPS` inner ops is rejected. The cap bounds both per-update validation cost and fraud-proof scanner cost — even though Batch nesting is forbidden, a single deep batch could pathologically inflate scan time.
-- **Judged one by one.** Under `confirmed-vault-v10` (DEP-18) each inner op is held to every rule it is held to alone, the depositor's signature, nonce and expiry and its balance commitments included, against the state the ops before it left. Under earlier rulesets the reference applied the inner ops and judged only the batch, so recorded batches are not reopened.
 - **Flat.** A `Batch` inside a `Batch` is rejected. Nesting would require a recursive guard everywhere a fraud scanner walks the history; the flat-only rule keeps the recursion at most one level deep.
+
+**Every inner operation is judged alone.** A batch changes how many operations one update carries and nothing about what any of them needs. Each inner operation is judged exactly as it would be as the only operation of an update at the batch's `block_height`: by the state machine, by every conformance rule (the depositor's witness, nonce and expiry, the preimage of a fulfill, the reserves a credit needs, its own balance commitment), and by whatever a member may refuse a bare operation for (an expiry past the quorum's window, a lock held longer than its members agreed, an invalid descriptor). They are judged in order, each against the state the inner operations before it left, so two inner operations cannot spend the same balance, reuse one nonce, credit one payment or fulfill one lock twice; neither can an inner operation and a bare one, or two batches. A batch in which any inner operation fails any of these is refused by a cosigner and, once committed, is a `NonConformingUpdate` (DEP-06) like the bare operation would be. This holds under every ruleset: the sentence above ("if any inner op fails validation") always said so, and an implementation that judged only the outer `Batch` was wrong. Vector: `vectors/batch_rules.json`.
+
+**What a batch may carry (proposed, not yet confirmed).** Only `DepositOpen`, `InvoiceCredit`, `InvoiceLock` and `InvoiceFulfill`. A batch carrying any other operation is refused by the state machine. Nodes check more about an update than the state machine and conformance do (a member looks on chain for the vault a `QuorumBegin` names, an exit or dispute operation starts clocks), and those checks read the update's operation; an operation joins this list when every such check in both implementations looks inside a batch for it.
 
 **Fraud-proof semantics.** Scanners that look for a credit on a payment_hash or `(txid, vout)` (DEP-06 §"Uncredited") recurse into Batch contents: a `Batch` containing an `InvoiceCredit` for the disputed payment counts the same as a bare `InvoiceCredit`. This preserves the fraud-proof invariant that the operator can't hide a credit inside a batch to defeat detection.
 

@@ -49,6 +49,11 @@ no deposit and has nothing to collect MAY append a no-op update (a `Batch` of ze
 operations, DEP-02 disc 90) for this purpose. Silence is therefore unambiguously the
 operator's choice.
 
+> **Conflict with DEP-02, unresolved.** DEP-02 §Batch refuses a `Batch` of zero operations,
+> and both implementations refuse to decode one, so the heartbeat above cannot be built today.
+> Allowing it changes what deployed nodes decode. Until this draft settles on a heartbeat
+> (an empty batch under a new ruleset, or an operation of its own), DEP-02 stands.
+
 ### 2. Inactivity attestation
 
 A quorum member attests inactivity by signing:
