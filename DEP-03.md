@@ -667,16 +667,23 @@ longer rebuild the spend that confirmed. (cl-deposits `docs/ADVERSARIAL.md` §Ba
 Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend that exists:
 
 1. *The manifest.* Every signer of a confiscation, and of a re-arm spend (DEP-06 Phase 4),
-   publishes the arm set it built that spend from. The set names one arm per participant, as
-   (armer key, sequence). It travels as a Challenge Answer (DEP-06 §Spend challenge, Kind 9112),
-   with fields `round` and `arms`. Publishing one is permissionless. Any node that holds a
+   publishes the arm set it built that spend from, before the spend can be broadcast. The set names
+   one arm per participant, as (armer key, sequence, operator digest). The operator digest (DEP-02
+   §Signing) says which of the armer's arms at that sequence is meant: it can sign another there
+   afterwards. A set from before the digest names the arm the dispute's counted entries give, else
+   the one at that sequence with the lowest digest. It travels as a Challenge Answer (DEP-06 §Spend challenge, Kind 9112),
+   with fields `round` and `arms` (`[{armer, seq, digest}]`), signed by the publisher's operator key.
+   `confiscation_sign` carries the same `arms`. Publishing one is permissionless. Any node that holds a
    reproducing set may publish it: a watcher, an armer or any voter, signer or not. A judge accepts
    a manifest whoever published it, because its validity and the rebuild are checked from public
    state alone.
 2. *Validity.* A manifest is a valid arm set for round r's window `(o, c]` iff:
    - every entry names a `DisputeArmed` on the dispute's forks;
    - no armer is named twice;
-   - each named arm is among its armer's first four arms by sequence (every round counts);
+   - each named arm chains by `previous_hash`, through its author's updates, to a `DisputeEnter` of
+     its author's, and all those entries fall under one `QuorumBegin`;
+   - each named arm is among the first four arms on that chain past the entry (every round counts).
+     An arm signed beside the chain is not counted, so it cannot push a named arm past the bound;
    - each named arm carries `rearm_round = r` (round 1: none);
    - each named arm's signed height lies in `(o, c]`.
 
@@ -687,20 +694,39 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    nothing, and neither does a newcomer's arm or a ninth armer. The judge does not search subsets
    of the latest arms first; it MAY do so as a fallback, and a match excuses the spend, since the
    arms that search uses are a valid set.
+   *The dispute is the one the named arms belong to (2026-12-16; every ruleset).* With a manifest,
+   the `DisputeEnter`s its arms chain to are the only ones read for the fork point, and so for the
+   governing `QuorumBegin`, the anchor, what is owed, the pledge each armer needs and the chain
+   that is replayed. An entry signed later moves none of these, whatever height and sequence its
+   author gives it. The shape (respectful or punitive) and the accused are read from every counted
+   entry of that `QuorumBegin` as well: a manifest chooses its arms, never whose proofs count, or a
+   guilty majority would leave out the proof against itself. Vectors: `confiscation_entries.txt`,
+   `confiscation_newcomer.txt`.
 4. *Omission is policy, not a fault.* A manifest that leaves out an armer is still valid. Honest
    signers include every armer they saw by the window's close. Leaving one out is no longer
    provable. It becomes a choice the recovery threshold makes, as signing any spend is.
 5. *A judge without a manifest* never proves anything from a failed rebuild. It challenges, and a
    lapse proves the spend, as for any anchored spend (DEP-06 §Spend challenge). A published manifest
    that does not reproduce the spend is no answer.
+   A judge with no manifest reads the dispute from every counted entry, as before.
 6. *The set after confirmation* is the confirmed output's: the participants of the valid manifest
    whose lottery pays it. Reveals, claims, attestations, shares and the next re-arm round all use
    that set. Members try published manifests first, then their cut, then the subsets of all armers.
 
-Before confirmation, voters still sign only a spend that is byte-identical to their own rebuild. A
-late backdated arm can therefore at most delay a spend until views converge. It cannot undo a spend
-that confirmed. Earlier rulesets are unchanged.
-Vector: `arm_manifest.json`.
+7. *What is read.* Anyone may publish an answer, and a relay returns only its newest few hundred. A
+   reader therefore asks for the answers of each key the ledger's chain has seated or been operated
+   by, by author, and bounds each on its own (64 here); everyone else shares one bound (32). Nobody
+   can then push out an honest signer's manifest, or the updates it answered with. A node publishes
+   its own whatever others have published for that spend, and passes on another's only when that set
+   rebuilds the challenged spend.
+
+Before confirmation, a voter rebuilds from the proposer's `arms` and signs only a spend that is
+byte-identical to that rebuild. It refuses a set that names an arm it does not hold or does not
+take, or that leaves out an armer its own cut takes. A proposal without `arms` is judged by the
+voter's own view. A late backdated arm can therefore at most delay a spend until views converge. It
+cannot undo a spend that confirmed.
+Vectors: `arm_manifest.json`, `confiscation_proposal.json` (one implementation's request, which the
+other signs and builds byte for byte).
 
 **One participant** takes custody without a draw: the lottery's primary leaf is
 `<participant_xonly> OP_CHECKSIG` (no preimage is revealed; the recovery leaves are unchanged).
