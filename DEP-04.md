@@ -367,7 +367,7 @@ Response:
     "bridge_deposit_id": "<32 hex>",   // lock destination
     "service_fee_msats": 2100,          // bridge margin incl. expected routing
     "quote_expiry_secs": 120,
-    "min_lock_window_blocks": 18        // bridge ignores locks with shorter T_ledger
+    "min_lock_window_blocks": 119       // bridge ignores locks with shorter T_ledger (DEP-10 §Pay)
   }
 }
 ```
