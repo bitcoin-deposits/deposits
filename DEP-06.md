@@ -873,9 +873,9 @@ vault, not left to the winner's goodwill.
   (9 + 34)` is at least 330 is paid that to the key-path P2TR of K (as a dormancy spin-out). Every
   other owed entry is **residue**.
 - **Residue.** `DisputeAcquire` records `confiscation_txid` (352). The new operator credits each
-  residue entry: a migration's with `MigrationCredit` carrying `confiscation_tx` (350) — after a
-  custody change the fold credits only the migrated entries no output of that transaction paid (by
-  script and value) — and a payment's with an ordinary `OnchainCredit` naming its `txid`, `vout`
+  residue entry: a migration's with `MigrationCredit` carrying `confiscation_tx` (350) — for an
+  accept made before the `DisputeAcquire` the fold credits only the migrated entries no output of
+  that transaction paid (by script and value; DEP-20 §8.3 *After a custody change*) — and a payment's with an ordinary `OnchainCredit` naming its `txid`, `vout`
   (opening the deposit with its descriptor first if it is not open).
   It does so after its first `QuorumBegin` since the acquire, cosigned by the quorum that begins
   (§Phase 4 "The acquirer's rotation"), each entry whole. A record is a member's claim, not a
