@@ -31,7 +31,7 @@ payment hash of its own and accuse an honest operator of not crediting it.
 **Completion.** A wallet (or anyone) names the payment with `complete_offer` (`offer_id`, `txid`,
 `vout`). The operator MUST credit it if output `vout` of `txid` pays the offer's `funding_address`
 and confirms at a height ≤ `deadline_block`, and need not credit it otherwise. The credit is an
-`OnchainCredit` naming that `txid` and `vout`, for the output's value × 1000 msat (capped at the
+`OnchainCredit` naming that `txid` (internal byte order) and `vout`, for the output's value × 1000 msat (capped at the
 offer's maximum; below its minimum it is not credited). An output confirmed by the deadline that is
 not credited is the uncredited-payment evidence of DEP-06, whenever the completion arrives.
 

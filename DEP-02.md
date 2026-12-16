@@ -378,7 +378,7 @@ stay valid. See DEP-10 §"Operator-direct pay" for the settlement model.
 
 | Type | Name | Size | Used by |
 |---|---|---|---|
-| 66 | txid | 32 | OnchainCredit, OnchainFulfill |
+| 66 | txid | 32 (an OnchainCredit's: internal byte order) | OnchainCredit, OnchainFulfill |
 | 68 | vout | 4 | OnchainCredit |
 | 70 | destination_address | variable | OnchainLock, OnchainFulfill |
 | 72 | withdrawal_id | 32 | OnchainLock, OnchainFail, OnchainFulfill |
