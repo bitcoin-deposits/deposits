@@ -238,6 +238,8 @@ In a deployment running `deposits-signer` (out-of-process signer holding the ope
 
 The delegate key is held in process by the daemon and persisted under the daemon's data directory. Compromise of the daemon's host leaks the delegate key but **not** the operator key — slashing-equivalent fraud is structurally unavailable to an attacker who has only the delegate.
 
+**Who sent a request.** A request's sender is the key that signed its event. For a gift-wrapped one it is the key that signed the seal (Kind 13), and a receiver MUST refuse a rumor whose `pubkey` is another: the rumor is unsigned, so that field is whatever the sender wrote (NIP-59). An operator MUST take requests that change a ledger's quorum (its members, its `QuorumBegin`, its ruleset) only from its own key or an admin it has authorised.
+
 ### Wallet trust path
 
 A wallet acquires `operator_pubkey` out-of-band (e.g. configured manually, discovered via a public listing). To interact with that operator:

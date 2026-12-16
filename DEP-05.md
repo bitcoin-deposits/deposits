@@ -332,6 +332,9 @@ waiting is still valid for that `cosign_data`.
   of the same update (identical `cosign_data`) starts from those, and asks the members only for the
   rest. Once the operator signs a different update at that sequence, the kept cosignatures are dead.
   It never attaches them to other bytes, and it may drop them.
+- **Only the quorum's.** An operator MUST ignore a cosignature by a key outside the set the update is
+  judged against (the active quorum, or the staged members for a first `QuorumBegin`), valid or not:
+  anyone can answer a request on the relays, and an update carrying such a signature is refused.
 - **`cosign_response_seconds`** (advisory, default 30): the time a member has to answer a cosign
   request, and so the least an operator waits before calling a round short. A member SHOULD answer
   within it, and SHOULD answer cosign requests ahead of other relay traffic. Wall-clock time is not on
