@@ -274,7 +274,24 @@ operator broadcast it in a race with the confiscation, or it confirmed while a f
 output 0. The confiscation is built and judged as if that rotation had taken effect at the fork
 point: its quorum the voters, its expiry the tiers, its settlement applied to the obligations.
 That is exactly how every earlier ruleset reads a `QuorumBegin` at or before the fork point. A
-judge knows which case it is in from the confiscation's input, which names the vault it spends.
+judge knows which case it is in from the confiscation's input, which names the vault it spends; who
+builds or votes on one, from its own chain, once a block holds the rung. In detail:
+
+- *Which rotations.* Those pending at the highest `last_valid_sequence` any `DisputeEnter` that may
+  count names. One recorded past it is not followed.
+- *The scope.* The followed `QuorumBegin` is the dispute's Q (DEP-03 "The dispute"). An entry that
+  forks below it disputes the vault the rung spent, and is no part of this dispute; the fork point is
+  the lowest of those that remain, and the rotation takes effect there.
+- *The ruleset* the dispute is judged under stays the one in force at the fork point, even when the
+  followed `QuorumBegin` names another. Otherwise an operator could choose an earlier one for its own
+  confiscation by recording a rotation to it.
+- *Expiry.* A `quorum_expired` entry is judged against the followed rotation's `quorum_expiry`.
+- *Who may enter.* A member a pending rotation seats may enter and arm like one of the effective
+  quorum (DEP-06 §Enter), since the dispute needs its vote if the rung confirms. Replicas keep its
+  fork.
+
+Vector: `followed_rung.json`.
+
 `confiscation-held` (cl-deposits, 2026-12-16: hold every confiscation while the governing
 `QuorumBegin`'s rungs never confirmed) is therefore unneeded under this rule, because the effective
 vault always exists on chain: it was created by a confirmed rung, or checked on chain when

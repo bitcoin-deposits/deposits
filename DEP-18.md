@@ -164,17 +164,48 @@ frozen:
    that already exists is still judged by its manifest.
 
 **Open, needs a ruling: re-entry churn.** Rule 2 closes churn on one fork. Two arms behind two different
-`DisputeEnter`s do not conflict, because an honest member may enter a dispute again. An armer can
-therefore still sign several entries of one dispute in advance, at one sequence or at rising ones, each
-followed by its own arm, and release the next (a lower hash at the same sequence, or a higher
-sequence) at each attempt. Each release changes its counted entry, and so its arm. Entries need only a
-`last_valid_sequence` between Q and the operator's tip, and the four-arm bound does not see the arms of
-a superseded fork. This is open under every ruleset, and rule 2 neither causes nor cures it. The
-recommendation is a bound that only grows: an armer known to have signed more than four arms on all of
-its entries of one dispute together is excluded from it, as for conflicting arms.
+`DisputeEnter`s do not conflict. An armer can therefore sign several entries of one dispute in advance,
+at one sequence or at rising ones, each followed by its own arm, and release the next (a lower hash at
+the same sequence, or a higher sequence) at each attempt. Each release changes its counted entry, and so
+its arm. Entries need only a `last_valid_sequence` between Q and the operator's tip, and the four-arm
+bound does not see the arms of a superseded fork. This is open under every ruleset, and rule 2 neither
+causes nor cures it.
+
+*Recommended: two armed entries conflict.* An armer with arms behind two different `DisputeEnter`s of
+one dispute is out of its lottery in every round, for whoever builds or votes, exactly as one whose arms
+conflict. It is no `Equivocation`, and proves nothing against the armer. An entry nothing was armed on
+does not count, so a member may still enter again before it arms. `superseded_by` already says the same
+of yields: only a fork that never armed can be superseded (DEP-06 "What a yield must say"). Once a voter
+has seen both arms the armer stays out, whatever is released later.
+
+*Rejected:*
+- *More than four arms over all entries excludes.* Honest members reached up to 81, through bugs that
+  anyone could set off by sending a proof again. A count an attacker can raise for somebody else must
+  not exclude. It also lets the armer move the cut four times.
+- *Only the armer's latest entry as of the round's cut counts* and *entries after the first cut do not
+  reopen it*. Both read the height the armer signs. It backdates the entry, as with arms.
+- *A limit on entries.* It excludes honest members as the arm count does, and an armer with one entry to
+  spare still moves the cut.
+
+**Open: the four-arm bound spans every round.** An honest member needs one arm a round, and another when
+a round's window closes with an empty cut. It spends its four by round 4 at the latest, while an
+acquire is followed back 8 rounds. Counting the first four arms of each round would lift that; each
+round already has a lottery of its own.
+
+**Open, needs a ruling: the books after a followed rung** (rule 3, choice 6). A confiscation that
+follows a rung counts what the rung paid as paid (DEP-05 "Disputes"). The winner's ledger does not:
+no `RotationConfirm` was recorded, and its `DisputeAcquire` voids every pending rotation, so each exit
+and spin-out the rung paid is owed again, and the winner's first rotation pays it a second time out of
+its own winnings. Options: (a) **the winner records the `RotationConfirm` on its own fork, after its
+arm and before its `DisputeAcquire` (recommended)**: an armed fork accepts the operation, needing no
+cosignature there, and an acquire whose claim descends from a rung of a rotation still pending on its
+fork does not bind. Every effect still lands on a recorded update, as choice 1 wants. (b)
+`DisputeAcquire` carries the rung's txid, and applies the settlement itself. (c) The acquirer reads
+the chain before it pays and omits what was paid: the ledger then states a debt nobody owes, and no
+replica can tell. Until one is ruled, this ruleset should not be declared.
 
 Vectors, each added with its rule: `operation_preimage_v2.json` (rule 1); `fork_siblings.json`
-(rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3). The `claim_witness`
+(rule 2); `rotation_effect.json`, `rotation_confirm_cosign.json` and `followed_rung.json` (rule 3). The `claim_witness`
 cases of `yield_evidence.json` (rule 4), the registry vector `ruleset_rules.txt` and the
 `confirmed-vault-v10` cases of `ruleset_naming.txt` exist now.
 
