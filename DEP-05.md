@@ -169,10 +169,11 @@ before the rotation was recorded, and the effective vault still covers it.
 confirmed by txid, and the block holding that rung by height and hash (DEP-02 TLVs 376–382).
 Applying it applies the named `QuorumBegin` at this sequence, exactly as an earlier ruleset applies
 a `QuorumBegin` when it is appended: its `quorum_members` (as recorded) become the active set, and
-its `quorum_expiry`, amounts (rung i's, with the collateral less `1000 × Δ_i`, DEP-03 §Fee ladder),
-`protocol_version` and `reference_feerate_sat_vb` govern from the next update. Its exits settle
+its `quorum_expiry`, amounts (as the `QuorumBegin` records them, rung 0's: which rung confirmed
+changes only the collateral on chain, DEP-03 §Fee ladder), `protocol_version` and `reference_feerate_sat_vb` govern from the next update. Its exits settle
 (each deposit's `balance` and `locked_balance` debited, the requests removed, DEP-20 §3), its
-dormancy outputs debit their deposits to zero, its migration manifest leaves the ledger, and it
+dormancy outputs and migration manifest debit their deposits by the recorded amounts (what was held,
+§Holds), and it
 consumes its `DormancyNotice` (DEP-20 §8). Every other pending rotation spent the same vault, which
 the named rung has now spent, so it is **void**: its holds are released, the requests it named
 are pending again (and released at once if their `expires_at_height` is at or below this update's
@@ -202,7 +203,8 @@ near (above), with a fresh quorum.
 
 A `RotationConfirm` is an establishment operation (§Lifecycle), cosigned by the effective quorum,
 the one it replaces, at that quorum's establishment threshold for the tier at its `block_height`,
-so it can be recorded however late. It is balance-touching for every deposit it debits. A member
+so it can be recorded however late. Like a `QuorumBegin`, it carries no balance commitment: what it
+debits is fixed by the `QuorumBegin` it names. A member
 cosigns it only if:
 
 1. the named `QuorumBegin` is pending on its replica, and the rung is in its `rotation_rungs`;
