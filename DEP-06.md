@@ -881,7 +881,10 @@ vault, not left to the winner's goodwill.
   (§Phase 4 "The acquirer's rotation"), each entry whole. A record is a member's claim, not a
   verdict: before crediting, the new operator verifies a payment as above, and that a migration's
   output was swept by the confiscation or is confirmed on its chain. It credits neither on a record
-  alone.
+  alone. A chain view that could not be read has said nothing: what it was asked about is *not
+  yet* decided, never *not owed*, for a migration as for a payment, and the step is taken again.
+  Only an answer that the output does not exist, or is not confirmed, leaves a migration
+  uncredited.
   - *Due.* At the later of the acquire's block height plus the ledger's governing
     `service_response_blocks`, and that `QuorumBegin`'s block height plus half of that, rounded up.
     A quorum that took most of the time to form so never convicts a winner that rotated in time,
@@ -898,7 +901,8 @@ vault, not left to the winner's goodwill.
   - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room
     to nobody (DEP-10 §Obligation Limits), and appends no `DormancyAccept`. An operator that credits a payment
     past its room in part (DEP-10 §Obligation Limits) MUST NOT do so with residue: a payment older than its
-    custody is credited as residue, whole, or not yet.
+    custody is credited as residue, whole, or not yet. While its chain view cannot say how much is owed, it
+    promises nothing new: for a record nobody can read, until the residue is due.
   - Vector: `winner_residue.json` (`due`: the acquire's and the `QuorumBegin`'s heights, the terms,
     and the block the residue is due at, null while there is no `QuorumBegin`).
 
