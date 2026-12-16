@@ -217,7 +217,10 @@ it
 - pays the scriptPubKey of `funding_address`, and exactly `amount_sats`;
 - confirmed at or below the offer's `deadline_block` (DEP-10: a later payment need not be credited);
 - confirmed at least the governing `service_response_blocks` below the signed height of the update at
-  `proof_sequence`.
+  `proof_sequence`. The difference is signed: a payment that confirmed above that height was not
+  left out by that update, whatever the terms, a member's declared terms of 0 included
+  (`offer_evidence.json`, "terms of none"). The same holds for a migration's confirmation and a
+  custody change's height.
 
 `txid` in the evidence is in internal byte order. The payment is credited, and the proof rejected, if an
 `OnchainCredit` at or before `proof_sequence`, alone or in a `Batch`, names its `txid` and `vout`. A
