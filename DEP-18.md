@@ -175,8 +175,8 @@ The options and their analysis are in cl-deposits `docs/ADVERSARIAL.md` (Re-arm 
 equivocation). Nothing here chooses one.
 
 Vectors, each added with its rule: `operation_preimage_v2.json` (rule 1); `fork_siblings.json`
-(rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3); the `claim_witness`
-cases of `yield_evidence.json` (rule 4). The registry vector `ruleset_rules.txt` and the
+(rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3). The `claim_witness`
+cases of `yield_evidence.json` (rule 4), the registry vector `ruleset_rules.txt` and the
 `confirmed-vault-v10` cases of `ruleset_naming.txt` exist now.
 
 ### which ruleset judges what
