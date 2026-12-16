@@ -152,9 +152,16 @@ the copy. A verifier, and a node judging what it receives, therefore holds to th
 - A cosignature is its cosigner's only if it verifies, over the `member_ledger_hash` it carries and
   under the pubkey it carries. One that does not verify accuses nobody: not the cosigner it names,
   not the operator (it is no violation of the update it is on), and nobody in `Accused(grounds)`
-  (DEP-03). The same holds for a hash it declares: a `StaleCosignature` requires the cosignature
-  carrying the declared hash to verify under the key that signed the member's own update of that hash,
-  and a causal link (§Embedding) requires the cosignature carrying its `member_ledger_hash` to verify.
+  (DEP-03). The same holds for a hash it declares: a causal link (§Embedding) requires the
+  cosignature carrying its `member_ledger_hash` to verify.
+- A `StaleCosignature` accuses the member that declared the hash, and requires the cosignature
+  carrying that hash to verify under the key that signed the member's own update of that hash. It is
+  never proof against the operator of the ledger the update is on, which did not sign the hash and
+  cannot know the member's tip.
+- A `WinnerCollateralDeviation` accuses the key that made both the arm and the claim: the arm's
+  signature verifies under the accused, and the claim is the accused's own (the claimant its witness
+  names, §Phase 4). An arm in someone's name, or an armer's real arm beside another winner's claim,
+  proves nothing.
 - A transaction's witness is not covered by its txid. A key signed a spend only if its signature in
   the witness verifies over the script-path sighash with the prevouts the proof carries; 64 bytes in
   its slot do not say so.
