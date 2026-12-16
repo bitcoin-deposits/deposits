@@ -26,7 +26,7 @@ Wallets connect to both: operator relays for requests, ledger relays for reading
 | 9110 | Dormancy Offer | Durable | deposits-node | A dormancy bucket offered to a receiver (JSON, DEP-20 §8.3): `{ledger_id, manifest, manifest_hash, total_msats, premium_msats}` |
 | 9107 | Rotation Transaction | Durable | deposits-node | One signed rung of the rotation a `QuorumBegin` names: `{ledger_id, sequence, rung, tx}` (JSON, see DEP-03 §Rotation ordering, §Fee ladder) |
 | 9111 | Spend Challenge | Durable | deposits-node | A `QuorumChallenge` update, tagged `l` = the challenged (spent) ledger: `{challenged_ledger_id, txid, anchor, update}` (JSON; `update` the challenger's signed update, base64 TLV; DEP-06 §Spend challenge) |
-| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge) |
+| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge). An arm manifest adds `round` and `arms`, `[{armer, seq, digest}]` (DEP-03 §Arm manifests). Signed by the publisher's operator key |
 | 9108 | Update Proposal | Durable | deposits-node | An operator's signed proposal of an update, before cosigning (DEP-19) |
 | 9109 | Cosign Refusal | Durable | deposits-node | A signed refusal over a proposal hash (DEP-19) |
 | 9113 | Identity Handoff | Durable | signer | An enclave-held identity moving to a new image (DEP-21 §8, draft) |
@@ -108,7 +108,7 @@ Wallets send ephemeral Kind 20101 events to operator relays. The content is JSON
 | partner_add | Add quorum member | DEP-05 |
 | partner_join | Record quorum join | DEP-05 |
 | request_route | Request cross-ledger route from courier | DEP-13 |
-| confiscation_sign | Request co-signatures on every rung of a confiscation (dispute): `unsigned_rungs`, answered by `rung_signatures` (DEP-03 §Confiscation ladder) | DEP-06 |
+| confiscation_sign | Request co-signatures on every rung of a confiscation (dispute): `unsigned_rungs`, and `arms`, the manifest it was built from (DEP-03 §Arm manifests), answered by `rung_signatures` (DEP-03 §Confiscation ladder) | DEP-06 |
 | forfeit_sweep_sign | Request co-signature on a forfeit-sweep TX (arm-and-reveal forfeiture) | DEP-06 |
 | lottery_subset_attest | Request a recovery voter's signature on a revealer-subset lottery claim: params `unsigned_tx`, `sighash`, `subset` (participant pubkeys); the voter signs only the subset of reveals it observed, for that subset's winner | DEP-06 |
 | issue_hold_invoice | Ask a bridge for a hold invoice against a wallet-supplied hash | DEP-10 |
