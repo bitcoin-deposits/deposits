@@ -48,6 +48,13 @@ not show that a completion was sent, nor what the operator has since made of the
   show no further payment confirmed by it.
 - An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
   its deadline. Only the deadline ends an offer.
+- Once means once however the payment reaches the operator. A named completion, the watch and any
+  other path that credits decide and commit as one step: "is this output credited?" is read from
+  the history the credit extends, updates still being cosigned included. Two `OnchainCredit`s
+  naming one output are not a rule break (no verifier rejects a repeated outpoint, and recorded
+  ledgers hold them); a member MAY refuse to cosign an `OnchainCredit` that names a funding address
+  when the history it holds already credits that output to that address. That refusal is policy
+  and is never evidence.
 - A payment is owed its credit whether or not its output has since been spent: the evidence names
   the output in its block, not a coin. The set of unspent outputs does not show a payment spent
   before the operator looked, so the watch reads the blocks themselves: each block once, its
