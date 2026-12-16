@@ -626,9 +626,9 @@ evidence:
 
 | Ground | Keys it convicts |
 |---|---|
-| `NonConformingUpdate`, `NonConformingCosignature` | its accused, and every key that signed the faulty update (operator and cosigners) |
-| `Equivocation` | its accused, and every key that signed both updates |
-| `UnauthorizedVaultSpend` (either form) | its accused, and every key whose signature is in the spend's witness |
+| `NonConformingUpdate`, `NonConformingCosignature` | its accused, and every key that signed the faulty update (operator, and each cosigner whose cosignature verifies) |
+| `Equivocation` | its accused, and every key that signed both updates (its cosignature verifies on both) |
+| `UnauthorizedVaultSpend` (either form) | its accused, and every key whose signature in the spend's witness verifies (DEP-06 §What a signature covers) |
 | any other (an omission, an expiry) | its accused only |
 
 Only this dispute's grounds count: a key convicted on another ledger is not excluded here. An
