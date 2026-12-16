@@ -323,7 +323,7 @@ names it (DEP-03 §Rotation ordering), and a confiscation only as the byte-ident
 dispute it holds. Whoever signed an authorised spend therefore holds its answer, and the window gives
 it `w` blocks to publish one that is already on the relay.
 
-**Authorised confiscation.** A spend of the vault is a confiscation, and excused, iff it is byte-identical (without its witnesses) to a rung of the confiscation ladder (DEP-03 §Confiscation ladder) the rules build from public state: the ledger's history (its operator's chain by hash links from the `LedgerOpen` that derives its id, up to the dispute's last fork point: the operator's updates after it, the fault among them, are not read, so a fault that does not replay never stops the rebuild), the public `DisputeArmed` updates on the disputants' forks, the DEP-03 eligibility cut as of the spend's block (arms above it do not count), the confiscation obligations, the fee rule, the anchor (the fork point's, DEP-03 §On-Chain State Anchor), the shape the dispute's grounds give (respectful iff every `DisputeEnter` is for a lapsed quorum), and the tier its nLockTime names (a confiscation tier, never the tie-breaker). Its lottery may be over the set the cut yields for any subset of the arms, a proposer having seen fewer late arms, with that subset's snapshot for the obligations. Anything else, a lottery the cut never yields, another amount or an extra output, is not a confiscation answer. Nothing is excused because the verifier built, cosigned or saw it, and a verifier that missed the dispute rebuilds it from the relay and reaches the same verdict. Vectors: `authorised_confiscation.txt`, and `confiscation_past_fault.txt` (signet soak ledger 6056fb38, 2026-11-04: the operator's chain carried on past the fork point with a colluding majority's invalid credit, a judge that replayed it could not rebuild the honest rung 1 that confirmed, and its challenge lapsed into contagion against an honest participant). Also `confiscation_rule_break_pending.txt` and `confiscation_rule_break_later.txt`: the fault is a cosigned `TransferLock` whose balance commitment is off, with a transfer pending at the fork point, and in the second with two updates the operator built on the fault; what is confiscated is the state before the fault, whatever a replica did with it. Under `grounded-arms-v7` the cut disregards arms without grounds (DEP-03 §Grounded arms): a lottery over an arm whose `DisputeEnter` has no grounds is not a confiscation answer. Under `strict-lottery-v8` (DEP-18) a lottery that includes a key in `Accused(grounds)` (DEP-03 §The accused never win: the operator at the fork point, and the keys the grounded proofs convict) is not a confiscation answer either; under an earlier ruleset it is still the cut of a subset of the arms. Vector: the `judge` cases of `lottery_accused.txt`. A judge that cannot yet judge an arm's proven ground reaches no verdict on the spend (it neither accepts it as answered nor challenges it) until it can, so missing evidence never becomes an accusation. Vector: `grounded_arms.txt`. Under `strict-lottery-v8` the arms are those of a published arm manifest (DEP-03 §Arm manifests): a spend is a confiscation answer iff some valid manifest rebuilds it, never through each armer's latest arm.
+**Authorised confiscation.** A spend of the vault is a confiscation, and excused, iff it is byte-identical (without its witnesses) to a rung of the confiscation ladder (DEP-03 §Confiscation ladder) the rules build from public state: the ledger's history (its operator's chain up to the dispute's last fork point, found from the dispute: the update at that sequence that the `DisputeEnter` naming it chains to by its `previous_hash`, and back from it by hash links to the `LedgerOpen` that derives the ledger's id. Nothing else the operator signed is read: not its updates after the fork point, the fault among them, so a fault that does not replay never stops the rebuild; and not an update beside that chain at any sequence, whenever it was signed, so an operator cannot unmake a confiscation by signing a second update below the fork point afterwards. Vector `confiscation_sibling.txt`. The fork point is named by the entries of seated members, the members of the `QuorumBegin` governing the sequence an entry names; an entry of anyone else names it only when no member has entered. An update whose signatures do not verify is no part of the public state), the public `DisputeArmed` updates on the disputants' forks, the DEP-03 eligibility cut as of the spend's block (arms above it do not count), the confiscation obligations, the fee rule, the anchor (the fork point's, DEP-03 §On-Chain State Anchor), the shape the dispute's grounds give (respectful iff every `DisputeEnter` is for a lapsed quorum), and the tier its nLockTime names (a confiscation tier, never the tie-breaker). Its lottery may be over the set the cut yields for any subset of the arms, a proposer having seen fewer late arms, with that subset's snapshot for the obligations. Anything else, a lottery the cut never yields, another amount or an extra output, is not a confiscation answer. Nothing is excused because the verifier built, cosigned or saw it, and a verifier that missed the dispute rebuilds it from the relay and reaches the same verdict. Vectors: `authorised_confiscation.txt`, and `confiscation_past_fault.txt` (signet soak ledger 6056fb38, 2026-11-04: the operator's chain carried on past the fork point with a colluding majority's invalid credit, a judge that replayed it could not rebuild the honest rung 1 that confirmed, and its challenge lapsed into contagion against an honest participant). Also `confiscation_rule_break_pending.txt` and `confiscation_rule_break_later.txt`: the fault is a cosigned `TransferLock` whose balance commitment is off, with a transfer pending at the fork point, and in the second with two updates the operator built on the fault; what is confiscated is the state before the fault, whatever a replica did with it. Under `grounded-arms-v7` the cut disregards arms without grounds (DEP-03 §Grounded arms): a lottery over an arm whose `DisputeEnter` has no grounds is not a confiscation answer. Under `strict-lottery-v8` (DEP-18) a lottery that includes a key in `Accused(grounds)` (DEP-03 §The accused never win: the operator at the fork point, and the keys the grounded proofs convict) is not a confiscation answer either; under an earlier ruleset it is still the cut of a subset of the arms. Vector: the `judge` cases of `lottery_accused.txt`. A judge that cannot yet judge an arm's proven ground reaches no verdict on the spend (it neither accepts it as answered nor challenges it) until it can, so missing evidence never becomes an accusation. Vector: `grounded_arms.txt`. Under `strict-lottery-v8` the arms are those of a published arm manifest (DEP-03 §Arm manifests): a spend is a confiscation answer iff some valid manifest rebuilds it, never through each armer's latest arm.
 
 ## Embedding
 
@@ -504,8 +504,11 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 
 1. It gathers consents (`QuorumAddMember`, DEP-05) for a quorum of valid size, under "Whom it seats" below. It never seats itself or an operator the ledger was taken from. A consent counts while its `membership_until` is more than 432 blocks past the tip.
 2. It spends output 0 of its claim, whole but for the fee, into the new quorum's vault (DEP-03), keeping what it needs to repeat or replace that transaction across a restart. One claim funds one vault. It checks before it spends that the vault can be recorded ("What the vault holds").
-3. Once the vault has the confirmations cosigners require, it records the `QuorumBegin` naming it, cosigned by the members it seats. It MUST NOT record one for a vault that is unfunded or unconfirmed. This `QuorumBegin` has no vault to rotate, so it carries no rungs and settles no exits (DEP-20 §3), and reserves and collateral keep the ledger's proportion, with reserves at least its obligations and collateral at least the floor.
-4. Exits due when it took custody are paid by its next rotation, which it begins at once (DEP-20 §3).
+3. Once the vault has the confirmations cosigners require, it records the `QuorumBegin` naming it, cosigned by the members it seats. It MUST NOT record one for a vault that is unfunded or unconfirmed. This `QuorumBegin` has no vault to rotate, so it carries no rungs and settles no exits (DEP-20 §3), and reserves and collateral keep the ledger's proportion, with reserves at least what it owes and collateral at least the floor.
+4. It credits what the confiscation left unpaid, the residue (§Confiscation obligations), cosigned by that quorum. It MUST NOT credit any of it between its `DisputeAcquire` and its `QuorumBegin`: nobody cosigns there, and its members refuse the `QuorumBegin` of a chain that moved value without them.
+5. Exits due when it took custody are paid by its next rotation, which it begins at once (DEP-20 §3), the residue first.
+
+Each step is decided from the ledger and the chain alone, and taken again until it is done, so that a winner that stops at any point goes on from there.
 
 *Whom it seats.* The vault will hold every depositor's funds, and an operator from outside the old quorum is a stranger: a key and an advertisement cost nothing.
 
@@ -517,17 +520,21 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
 
-*What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less the ledger's obligations, and no less than the floor the staged members ask (DEP-05); the rest is reserves. A vault that cannot hold both the obligations and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own: the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
+*What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less what the ledger *owes*, and no less than the floor the staged members ask (DEP-05); the rest is reserves. What it owes is its obligations and the residue it must credit (§Confiscation obligations). Beside that the reserves SHOULD leave free, where V has room, the slack an operator keeps for payments it has no room for (DEP-10 §Obligation Limits; 1000 msat), so that those credits are never taken from the residue's room, and what else the winner means to credit. A vault that cannot hold both what is owed and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own, for the residue as for the obligations: what it owes is never less for what the claim holds. (The confiscation sized the lottery output for both, DEP-03, and the claim adds the winner's collateral, so only the fees and the floor can be short.) the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
+
+A payment on record that the winner's chain view cannot judge yet is waited for, while the first half of `service_response_blocks` from the acquire has not passed; then the winner goes on without it, and credits it later if its reserves have room. A record nobody can read stops no rotation. Vector: `winner_residue.json` (`amounts`; `slack`).
 
 *What its members check.* Beside DEP-05's checks of any `QuorumBegin` with no vault to rotate, a member asked to cosign an acquirer's first one MUST refuse unless:
 
 - the ledger's latest `DisputeAcquire` binds (§"An acquire binds once its claim confirms"): the claim is the custodian's own. A vault that descends from it does not show that, since a winner may pay its claim to another member's address;
 - the vault is output 0 of a transaction whose input 0 is output 0 of the `claim_txid` of the ledger's latest `DisputeAcquire`, or output 0 of a transaction whose input 0 is, and so on back through at most 8 transactions;
 - it holds at least the claim output less, for each of those transactions, the fee one spend may take;
-- `amount` is at least the ledger's obligations; and
-- every update since that `DisputeAcquire` is a `QuorumAddMember`, a `QuorumRemoveMember` or a `QuorumJoin`. Nobody cosigns there, so anything else was moved by the custodian alone, and a member that cosigned the `QuorumBegin` would be accepting it.
+- `amount` is at least the ledger's obligations and the residue on record on the winner's own chain (every member that holds that chain reads the same; a payment or a confiscation the member's chain view does not show yet is a refusal for now, not for good); and
+- every update since that `DisputeAcquire` is a `QuorumAddMember`, a `QuorumRemoveMember` or a `QuorumJoin`, or credits residue as below. Nobody cosigns there, so anything else was moved by the custodian alone, and a member that cosigned the `QuorumBegin` would be accepting it.
 
-The last is a member's refusal and not a rule of validity: a replica that replays such a chain accepts it.
+Releases before December 2026 credited residue right after the acquire, and then no member cosigned their `QuorumBegin`: one payment of 300 sats, which an accused operator can leave on purpose, froze the ledger with its claim already spent into the vault. What such a chain credited was owed, so a member accepts there: a `DepositOpen`, which moves nothing; a `MigrationCredit` whose migration output the confiscation swept or the chain holds confirmed; and an `OnchainCredit` of a payment on record the confiscation did not pay, whole, to its own deposit, once. Vector: `winner_residue.json` (`early`: the operations since the acquire, the payments `owed`, whether the migration reached the ledger (false when absent), and the position of the first operation refused, or null).
+
+The last condition is a member's refusal and not a rule of validity: a replica that replays such a chain accepts it.
 
 *A vault whose quorum lapses first.* When the `quorum_expiry` a vault was built for passes before its `QuorumBegin` is recorded, that `QuorumBegin` can no longer be (it would be born expired, DEP-05). If the spend never confirmed, the winner replaces it with one into the vault of a quorum it seats afresh. If it did, the winner seats a fresh quorum and moves the vault into that quorum's, through the open tier of the lapsed one that takes the fewest signatures. It asks the lapsed vault's members for theirs with an `acquisition_sign` request (Kind 20101, the ledger's id as `l`):
 
@@ -540,7 +547,7 @@ The last is a member's refusal and not a rule of validity: a replica that replay
 
 A member answers `{signer, signature}`: its 33-byte key and its BIP-340 signature of input 0's tapscript sighash (SIGHASH_DEFAULT), in hex. It MUST refuse unless the ledger's latest acquire binds and has no `QuorumBegin` after it; only the operations above follow that acquire; it is itself a member of `vault`; input 0 spends output 0 paying the script it builds for `vault`, which descends from the claim as above; that vault's `quorum_expiry` is not above the tip; `nLockTime` is the tier's and not above the tip; output 0 pays the script it builds for `next_vault`, whose members are exactly the ones staged and whose `quorum_expiry` is above the tip and within their commitments; and output 0 holds at least the vault less one fee, and at least the least vault that can be recorded. The sender is not checked: the ledger and the chain fix the transaction, whoever asks.
 
-It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` the ledger takes only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
+It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` its custodian records only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
 
 From the acquire the deposed operator's quorum cosigns nothing, and members it had staged are no longer staged, from the fork's `DisputeEnter`. The members the custodian stages cosign its `QuorumBegin`, as they do a ledger's first. The quorum the dispute ended keeps one power until then: its members may dispute the custodian. Vector: `acquisition_quorum.json` (`cases`; `seats`, `outsider_collateral`, `amounts`, `descent`, `values` and `before_quorum` pin the rules above).
 
@@ -870,10 +877,37 @@ vault, not left to the winner's goodwill.
   custody change the fold credits only the migrated entries no output of that transaction paid (by
   script and value) — and a payment's with an ordinary `OnchainCredit` naming its `txid`, `vout`
   (opening the deposit with its descriptor first if it is not open).
-  Its deadline is the ledger's governing `service_response_blocks` from the `DisputeAcquire`'s
-  block height. A record is a member's claim, not a verdict: before crediting, the new operator
-  verifies a payment as above, and that a migration's output was swept by the confiscation or is
-  confirmed on its chain. It credits neither on a record alone.
+  It does so after its first `QuorumBegin` since the acquire, cosigned by the quorum that begins
+  (§Phase 4 "The acquirer's rotation"), each entry whole. A record is a member's claim, not a
+  verdict: before crediting, the new operator verifies a payment as above, and that a migration's
+  output was swept by the confiscation or is confirmed on its chain. It credits neither on a record
+  alone. A chain view that could not be read has said nothing: what it was asked about is *not
+  yet* decided, never *not owed*, for a migration as for a payment, and the step is taken again.
+  Only an answer that the output does not exist, or is not confirmed, leaves a migration
+  uncredited.
+  - *Due.* At the later of the acquire's block height plus the ledger's governing
+    `service_response_blocks`, and that `QuorumBegin`'s block height plus half of that, rounded up.
+    A quorum that took most of the time to form so never convicts a winner that rotated in time,
+    and one that never rotates owes its rotation, not yet the residue: no proof 11 stands against it.
+  - *What it MUST credit.* A migration the confiscation swept, and a payment **on record** before
+    the acquire: named by an `ObligationRecord` on the new operator's own chain since the
+    `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
+    dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
+    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
+    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
+    stranger's record shows nothing the winner had cause to read. Arming members record what is owed (above), so this is what the
+    winner could know of.
+  - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
+    same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
+    convicts nobody.
+  - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room
+    to nobody (DEP-10 §Obligation Limits), and appends no `DormancyAccept`. An operator that credits a payment
+    past its room in part (DEP-10 §Obligation Limits) MUST NOT do so with residue: a payment older than its
+    custody is credited as residue, whole, or not yet. While its chain view cannot say how much is owed, it
+    promises nothing new: for a record nobody can read, until the residue is due.
+  - Vector: `winner_residue.json` (`due`: the acquire's and the `QuorumBegin`'s heights, the terms,
+    and the block the residue is due at, null while there is no `QuorumBegin`).
+
   Vector: `offer_confiscation.json` (the whole confiscation).
 - **`UnhonouredObligation` (11).** Against the new operator, on its ledger:
 
@@ -889,14 +923,18 @@ vault, not left to the winner's goodwill.
   what put it in the dangling set, and what shows there was a migration), unresolved by a
   `MigrationCredit` before it — or the
   `uncredited_proof` valid against the ledger's history before the acquire; at least one residue
-  entry (unpaid by `confiscation_tx`); `proof_update` the accused's, in its history, its signed
-  `block_height` at least the governing `service_response_blocks` after the acquire's; and no credit after the
-  acquire at or before `proof_update` (a `MigrationCredit` for that migration, or an `OnchainCredit`
-  naming the payment). It
-  is self-evident and needs no embedding. It is judged by the members of the quorum the dispute
-  forked from: the new operator inherits that quorum until its own `QuorumBegin`, though the
-  winner's fork carries no quorum of its own after the `DisputeAcquire`. A member counts itself
-  in that quorum by the ledger's last `QuorumBegin` before the fork, never by the acquired fork.
+  entry (unpaid by `confiscation_tx`); `proof_update` the accused's, in its history, after the
+  accused's first `QuorumBegin` since the acquire, its signed `block_height` at or past the block
+  the residue is due at; no credit after the acquire at or before `proof_update` (a
+  `MigrationCredit` for that migration, or an `OnchainCredit` naming the payment, of its whole
+  value: the new reserves were held to it, so a credit of less, which answers the evidence of
+  §The payment against an operator paid past its room, does not answer this); and a payment on
+  record as above. A payment on no record the verifier holds is no verdict yet, not a rejection:
+  the fork that carries it may still arrive, and a verifier SHOULD read the relays for the forks of
+  that dispute before it says so. The proof needs no embedding. It is judged by the members of the
+  ledger's quorum in effect, as any other fraud of its operator: the one the new operator's
+  `QuorumBegin` seated, or a later one. (None is due before that `QuorumBegin`, so the quorum the
+  dispute ended never has one to judge.)
   Vector: `unhonoured_obligation.txt`, whose `json` lines are proof 11 as broadcast.
 
 ### Race: Re-establishment vs Confiscation
