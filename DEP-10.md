@@ -48,6 +48,11 @@ not show that a completion was sent, nor what the operator has since made of the
   show no further payment confirmed by it.
 - An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
   its deadline. Only the deadline ends an offer.
+- A payment is owed its credit whether or not its output has since been spent: the evidence names
+  the output in its block, not a coin. The set of unspent outputs does not show a payment spent
+  before the operator looked, so the watch reads the blocks themselves: each block once, its
+  outputs matched against the address of every watched offer, from the height the offer was made
+  at. It keeps its place across restarts, and after a reorganisation reads again from the fork.
 
 (Found 2026-12: deposits-rust credited the first payment it found and then held the offer completed,
 refused a completion of an offer it had marked expired, and credited only the first of two outputs of
