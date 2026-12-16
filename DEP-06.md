@@ -462,6 +462,11 @@ such a transaction moved an older round's output on and claims nothing); its inp
 turn followed (at most 8 rounds). On a consistent chain this is the same answer as walking forward
 from the confiscation through each round. A judge that cannot see a transaction on the way, or
 sees the claim unconfirmed, reaches no verdict yet and asks again; any other answer is final.
+The claim MUST also be the acquire author's own: the claim's input-0 witness names its claimant, the
+sole participant's key or, by the revealed leaf and the preimages beside it, the key the draw
+selects, and the acquire binds only if its author and its `new_custodian` are both that key; a spend
+through no claim leaf has no claimant, and no declared `target_reserves` or collateral counts, since
+a loser's later arm can copy the winner's (vector `acquire_author.json`).
 **A non-binding acquire is treated as absent**: it moves no custody, freezes no co-signing as
 "custody moved", is not adopted as the ledger's chain, does not end the lottery, and is not by
 itself evidence against its author (an acquire whose claim confirmed for some other dispute is
