@@ -84,9 +84,10 @@ For `UncreditedOnchainPayment` with offer evidence (JSON variant `UncreditedOnch
 payment's owner; the evidence also carries the deposit's `descriptor` (not hashed: verifiers check it
 hashes to `deposit_id`), which gives the owner's address. The deadline is **never carried**: a
 verifier ignores the evidence's `required_confirmations` and requires the operator's update at
-`proof_sequence` to be signed at a `block_height` at least the ledger's governing `service_response_blocks` (as for migration
-evidence: the largest a seated member of the `QuorumBegin` governing `proof_sequence` declared, 72
-if none) after the payment's confirming block. What else a verifier requires: §The cosigner and
+`proof_sequence` to be signed at a `block_height` at least `W` after the payment's confirming block: the
+ledger's governing `service_response_blocks` (as for migration evidence: the largest a seated member of
+the `QuorumBegin` governing `proof_sequence` declared, 72 if none), or the time a credit takes where
+that is longer (§The payment). What else a verifier requires: §The cosigner and
 §The payment.
 
 For `UncreditedOnchainPayment` with DEP-20 §8.3 migration evidence (JSON variant
@@ -216,11 +217,16 @@ it
 
 - pays the scriptPubKey of `funding_address`, and exactly `amount_sats`;
 - confirmed at or below the offer's `deadline_block` (DEP-10: a later payment need not be credited);
-- confirmed at least the governing `service_response_blocks` below the signed height of the update at
-  `proof_sequence`. The difference is signed: a payment that confirmed above that height was not
-  left out by that update, whatever the terms, a member's declared terms of 0 included
-  (`offer_evidence.json`, "terms of none"). The same holds for a migration's confirmation and a
-  custody change's height.
+- confirmed at least `W` below the signed height of the update at `proof_sequence`, where
+  `W = max(service_response_blocks, D + 6)`. The first is the ledger's governing terms; `D` is the
+  depth a credit waits for (DEP-10 §Depth), read from the human-readable part of `funding_address`: 6 for
+  `bc`, 3 for `tb`, 1 for `bcrt`; and 6 is how far a cosigner's tip may be from the operator's (DEP-02).
+  Both are counted from the payment's confirming block, so the wait comes out of the operator's terms and
+  not on top of them; only terms shorter than the wait are read as the wait. The difference is signed: a
+  payment that confirmed above that height was not left out by that update, whatever the terms, a
+  member's declared terms of 0 included (`offer_evidence.json`, "terms of none"). The same holds for a
+  migration's confirmation and a custody change's height, which are judged by the terms alone (DEP-20
+  §8.3 says what a receiver with short terms does).
 
 `txid` in the evidence is in internal byte order. The payment is credited, and the proof rejected, if an
 `OnchainCredit` at or before `proof_sequence`, alone or in a `Batch`, names its `txid` and `vout`. A
@@ -234,8 +240,8 @@ that its rotation was made.
 
 *No verdict.* A verifier whose chain does not answer (its node is down, the block is pruned), or that has
 no chain, MUST NOT treat the proof as valid or as invalid. Nor may it when the named block is not on its
-best chain while its tip is below `L`, the signed height of the proof's update less the governing
-`service_response_blocks`: a payment must confirm at or below `L` to convict, so the block may yet
+best chain while its tip is below `L`, the signed height of the proof's update less `W` (for migration
+evidence, less the governing `service_response_blocks`): a payment must confirm at or below `L` to convict, so the block may yet
 arrive. At a tip of `L` or above, an unknown block makes the proof invalid: naming a block that never was
 must not leave a verdict open. A block that holds no such transaction or output makes it invalid.
 
@@ -331,7 +337,7 @@ The 32-byte `proof_hash` is embedded into a ledger chain as wallet-controlled da
 
 Embedding is for evidence that is not itself cryptographic proof of non-conformity, and whose proof depends on when something was known: an uncredited lightning payment (type 2), whose preimage says nothing on its own about when the payment settled, and censorship (DEP-11, DEP-12). A proof whose evidence already is cryptographic proof of non-conformity needs no embedding and no causal chain, and verifiers MUST NOT require one: an uncredited on-chain payment (type 1), a stale or non-conforming co-signature (type 3), a dereliction (type 4, which carries its disclosed original proof and the member's own later signed update), a non-conforming update (type 5), a winner collateral deviation (type 6), an equivocation (two signed updates at one sequence), an unauthorised vault spend (list item 7, wire type 10), an unhonoured obligation (type 11), and an expired quorum (block-anchored). Its evidence verifies on its own, and a quorum member reporting its own operator after the fraud could not embed it anyway: the accused chain now contains the fraud, honest members never co-sign past it, so no causal link to the accused ledger can form.
 
-An uncredited on-chain payment dates itself: the payment's confirming block is on the chain, and the proof update is signed by the accused and dated by its own signed `block_height` at least the ledger's `service_response_blocks` later, with no credit of the payment at or before it. That is the ordering an embedding would give. (Before 2026-11-04 the reference required an embedding for it and cl-deposits did not, so cl members entered disputes on offer proofs that Rust members refused; the rule below closes that.) Migration evidence (DEP-20 §8.3) is self-evident for the same reason.
+An uncredited on-chain payment dates itself: the payment's confirming block is on the chain, and the proof update is signed by the accused and dated by its own signed `block_height` at least the ledger's `service_response_blocks` later (§The payment), with no credit of the payment at or before it. That is the ordering an embedding would give. (Before 2026-11-04 the reference required an embedding for it and cl-deposits did not, so cl members entered disputes on offer proofs that Rust members refused; the rule below closes that.) Migration evidence (DEP-20 §8.3) is self-evident for the same reason.
 
 **Entering a dispute.** A member MAY enter a dispute, and arm it, on a proof it holds whose evidence verifies (§Verification, which includes the embedding and causal chain only for a type that needs them), after verifying it as §Verify before publishing requires. It MUST NOT refuse one for a missing or placeholder embedding when the type needs none, and a publisher SHOULD omit the embedding of such a proof. Under `grounded-arms-v7` the `DisputeEnter` carries the proof (DEP-02 TLV 345, DEP-03 §Grounded arms), so the grounds it was entered on are judged by the same evidence. Entering is a member's action, never the operator's (§Enter, "The accused never disputes itself"), not a verdict on anyone: this rule holds under every ruleset (DEP-18 §intrinsic changes of october 2026). *Where it forks.* A proof of a faulty update on the disputed ledger (a non-conforming update, an equivocation) forks from the update before the fault: `last_valid_sequence` is the fault's sequence minus one. A proof of an omission (an uncredited on-chain or lightning payment, an unhonoured obligation, a dereliction) or of a lapse (an expired quorum) forks from the disputant's tip: the update it cites as evidence is valid, stays in the disputed history, and the proof must verify from the fork itself (the payment is then recorded as owed, §Confiscation obligations). The dispute's fork point is still the lowest `last_valid_sequence` among its `DisputeEnter`s (DEP-03 §The dispute). (Regtest, 2026-11-04: the reference forked offer-proof disputes before the evidence update, so its own fork could not verify the proof and the payment it disputed over was never recorded as owed.) Vector: `dispute_entry.txt`.
 

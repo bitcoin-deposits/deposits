@@ -181,7 +181,8 @@ internal byte order ‖ vout, u32 big-endian) and `splice_in_amount_msats` (type
 outpoint's value × 1000. The rotation transaction (DEP-03) spends it as input 1. Because the
 BIP-341 sighash commits to every prevout, a member asked to sign the rotation (`rotation_sign`,
 which then carries `splice_in_outpoint`) looks the outpoint up itself: it MUST be confirmed to the
-policy depth of DEP-03 §QuorumBegin and unspent, and its value and scriptPubKey enter the sighash.
+policy depth of DEP-03 §QuorumBegin (6 confirmations on mainnet, 3 on testnet and signet, 1 on
+regtest) and unspent, and its value and scriptPubKey enter the sighash.
 The operator signs input 1; a cosigner of the `QuorumBegin` MUST verify both inputs' witnesses
 (a recorded rotation must be broadcastable).
 
@@ -363,6 +364,11 @@ operator MAY re-offer. No party is obliged to take a bucket.
   outpoint (`new_outpoint_txid`, `migration_vout`) is recorded. If it did not, the accept is
   resolved with nothing credited. The credits draw on the accept's reservation; the receiver
   absorbs the sub-satoshi remainder of `floor(Σ / 1000)`. No other operation credits a migration.
+- *Depth.* The receiver appends the `MigrationCredit`, and its members cosign it, once the migration
+  output has the confirmations DEP-10 §Depth asks. The wait comes out of the terms *Proof* counts, so a
+  receiver MUST NOT make, and its members MUST NOT cosign, a `DormancyAccept` under
+  `service_response_blocks` shorter than that depth and 6 blocks: 12 on mainnet, 9 on testnet and signet,
+  7 on regtest. A refusal, never judged: an accept made under shorter terms conforms.
 - *Splice.* The receiver MUST splice the migration output into its vault (§4) at its next rotating
   `QuorumBegin`; a rotating `QuorumBegin` that does not splice the recorded outpoint is
   `NonConforming` (DEP-19 §5). The output sits at the vault's own script, so it is spent through
