@@ -546,10 +546,10 @@ and recomputes from what it holds. Superseding ends no pledge (§"When a pledge 
 fork point; ruled 2026-12-16). Two updates signed by one disputant are **siblings** when they carry
 one `previous_hash`, that `previous_hash` is the chain hash of an update the same disputant signed
 on its fork (its `DisputeEnter` or an update after it), and they are two statements: both signatures
-verify under the disputant's key and their operator digests differ. What the signature does not cover
-does not count, so two copies of one update, or one update signed twice over the same bytes, are one
-statement and no siblings, whatever their `content_hash`es and chain hashes say (the test of DEP-06
-`Equivocation`). `DisputeEnter`s that fork from the ledger at one sequence are not siblings: their
+verify under the disputant's key and their operator digests (DEP-02 §Operator) differ. Two with one
+digest are one statement: a copy altered where the disputant's signature does not reach, or the same
+bytes signed again, is no second update (DEP-06 §What a signature covers), and what follows either
+copy on the chain follows the statement. `DisputeEnter`s that fork from the ledger at one sequence are not siblings: their
 `previous_hash` is an operator's update, and the canonical order above already decides between them.
 
 **Conflicting arms.** Two `DisputeArmed` of one armer **conflict** when both are on chains from one
@@ -568,7 +568,11 @@ set as soon as the pair has reached them all. "The lowest hash counts" did not h
 arms: an armer that signs many and releases them in falling order, one per attempt, changes every
 voter's spend each time (cl-deposits `docs/ADVERSARIAL.md`, "Sibling churn"). A member that finds a
 pair MUST publish both arms, and the armer's updates from that `DisputeEnter` through each of them, to
-the relays it reads the dispute from, and SHOULD again when it refuses a spend because of them.
+the relays it reads the dispute from. An armer can also show each member another arm, over relays the
+others do not read, so that nobody holds two. A member that refuses a spend because its own rebuild
+differs, or that cannot gather the signatures for its own, therefore MUST publish the arms it counts
+of every armer, each with the updates behind it from its `DisputeEnter`, and every pair it holds. It
+need not repeat an unchanged set at every attempt (both implementations: after 6 blocks).
 
 - *The entry is not an arm.* The excluded armer's `DisputeEnter` still counts: for the fork point,
   the shape, and its grounds. Two entries exclude nobody. The armer keeps its other roles: it is still
@@ -586,9 +590,12 @@ the relays it reads the dispute from, and SHOULD again when it refuses a spend b
 - *A member's own fork.* A member whose own arms conflict MUST NOT arm again in that dispute.
 
 **Other siblings.** For every other kind of update on a fork, one sibling counts, and the counted chain
-continues only through it: the one with the lowest `content_hash` (bytes, ascending; then the lower
-chain hash), among those whose chain carries their author's `DisputeAcquire` if any does, else among
-all of them.
+continues only through it: the one with the lowest **operator digest** (bytes, ascending), among those
+whose chain carries their author's `DisputeAcquire` if any does, else among all of them. (The ruling
+said the lowest content hash. The intent is a fixed choice nobody else can influence, and
+`content_hash` is not one: it covers each cosignature's `member_ledger_hash`, which the author's
+signature does not, and nothing forbids a cosignature on a fork update, so anyone could grind a copy of
+a cosigned sibling to a lower hash.)
 As for entries, this is a function of the set of updates held, so a reader keeps every sibling until
 the dispute ends and recomputes. (An excluded armer's chain is read the same way. Its arms count for
 nothing on any of them.)
@@ -596,9 +603,9 @@ nothing on any of them.)
 **A spend that exists is judged by its manifest, never by who counts now** (§Arm manifests). A spend
 signed before a pair was known may name any arm of an armer since excluded, on any of its chains, and
 a judge rebuilds it from exactly those arms. A judge therefore keeps every chain. Under this ruleset a
-manifest entry names its arm by `(armer key, sequence, content_hash)`: the Kind 9112 `arms` entries
-carry the arm's `content_hash` as `hash`. An entry without it names the armer's arm at that sequence
-with the lowest `content_hash`. The four-arm bound of a named arm counts the arms on its own chain, up
+manifest entry names its arm by `(armer key, sequence, operator digest)`: the Kind 9112 `arms` entries
+carry the arm's operator digest, in hex, as `digest`. An entry without it names the armer's arm at
+that sequence with the lowest operator digest. The four-arm bound of a named arm counts the arms on its own chain, up
 to it, so a chain released after the spend cannot push the named arm past the bound.
 
 Signing two siblings is an `Equivocation` by the fork's author (DEP-06 §Proof Construction, "A fork
@@ -753,7 +760,8 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
 
 1. *The manifest.* Every signer of a confiscation, and of a re-arm spend (DEP-06 Phase 4),
    publishes the arm set it built that spend from. The set names one arm per participant, as
-   (armer key, sequence). It travels as a Challenge Answer (DEP-06 §Spend challenge, Kind 9112),
+   (armer key, sequence), and under `confirmed-vault-v10` the arm's operator digest too
+   (§"Siblings on a fork"). It travels as a Challenge Answer (DEP-06 §Spend challenge, Kind 9112),
    with fields `round` and `arms`. Publishing one is permissionless. Any node that holds a
    reproducing set may publish it: a watcher, an armer or any voter, signer or not. A judge accepts
    a manifest whoever published it, because its validity and the rebuild are checked from public

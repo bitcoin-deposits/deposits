@@ -99,7 +99,7 @@ move. Each rule has its own flag in both implementations (cl-deposits `ruleset-r
 | # | rule | specified in | judged under | flag (cl / Rust) |
 |---|---|---|---|---|
 | 1 | **a depositor's signature names the ledger**: the operation preimage is version `0x02`, carrying `ledger_id` | [dep-17](DEP-17.md) §the ledger-bound preimage | the ledger's active ruleset before the carrying update | `:ledger-bound-signatures` / `ruleset_ledger_bound_signatures` |
-| 2 | **an armer that signs two conflicting arms is excluded from that dispute's lottery**; other siblings on a fork count by lowest `content_hash`; signing two siblings is an `Equivocation` by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
+| 2 | **an armer that signs two conflicting arms is excluded from that dispute's lottery**; of other siblings on a fork the lowest operator digest counts; signing two siblings is an `Equivocation` by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
 | 3 | **a rotation takes effect only once a rung of it confirms**: vault, quorum, expiry, ruleset and settlement wait for the `RotationConfirm` (disc 48); until then the effective ones stay in force | [dep-05](DEP-05.md) §When a rotation takes effect; [dep-02](DEP-02.md) disc 48, TLVs 376–382; [dep-03](DEP-03.md) §Fee ladder, §Rotation ordering; [dep-20](DEP-20.md) §3 | the ledger's active ruleset before the rotating `QuorumBegin` | `:confirmed-rotation` / `ruleset_confirmed_rotation` |
 | 4 | **a yield's `lost_to` is judged by the claim's own witness**, as an acquire's author is | [dep-06](DEP-06.md) "What a yield must say", reason 1 | the ruleset at the dispute's fork point | `:yield-claim-witness` / `ruleset_yield_claim_witness` |
 
@@ -159,7 +159,7 @@ frozen:
    ambiguity as two arms; (b) arms only, as the ruling's example.
 9. *What signing two arms costs inside the dispute* (rule 2). **Ruled 2026-12-16: the armer is
    excluded from that dispute's lottery**, in every round, by every builder and voter that holds the
-   two arms (DEP-03 "Conflicting arms"). "The lowest hash counts" for arms, the draft before this
+   two arms (DEP-03 "Conflicting arms"). "The lowest counts" for arms, the draft before this
    ruling, did not converge against an armer that releases siblings in falling hash order. A spend
    that already exists is still judged by its manifest.
 

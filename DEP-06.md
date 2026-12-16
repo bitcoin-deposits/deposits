@@ -66,8 +66,9 @@ is the one the updates name. A verifier requires all of the following:
   each update's `previous_hash` is the chain hash of the one before it, at the next sequence;
 - both siblings carry the chain hash of the last update of `fork_chain` as `previous_hash`, at the
   next sequence;
-- the siblings' operator digests differ (§What a signature covers: two copies of one statement are no
-  equivocation, whatever their `content_hash`es say).
+- the two operator digests differ (DEP-02 §Operator, signed here by the fork's author). Two siblings
+  with one digest are one statement: a copy altered where the author's signature does not reach is no
+  second update (§What a signature covers).
 
 A verifier that does not hold the disputed ledger's history up to that fork point has no verdict yet
 (§Verification, "Judging a proof"). Since the parent is the member's own update, at or after its
