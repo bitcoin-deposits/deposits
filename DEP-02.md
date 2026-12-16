@@ -208,6 +208,7 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 44 | QuorumRemoveMember | Quorum |
 | 46 | QuorumJoin | Quorum |
 | 47 | QuorumChallenge | Quorum (DEP-06 §Spend challenge) |
+| 48 | RotationConfirm | Quorum (DEP-05 §When a rotation takes effect; `confirmed-vault-v10` only) |
 | 20 | DepositOpen | Deposits |
 | 21 | DepositClose | Deposits |
 | 23 | DepositKeyRotate | Deposits |
@@ -303,6 +304,10 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 356 | uncredited_proof | variable | ObligationRecord (DEP-06; the UncreditedOnchainPayment proof JSON, payment form) |
 | 358 | rotation_rungs | variable | QuorumBegin (DEP-03 §Fee ladder; repeated txid(32), rung 0 first, internal byte order) |
 | 375 | max_op_expiry_blocks | 4 | QuorumBegin (odd, optional; DEP-05 §Operation expiry window: the most blocks past an update's `block_height` its depositor-signed operation's `expiry` may reach and still oblige a member to cosign. Absent: no window) |
+| 376 | confirmed_quorum_begin | 32 | RotationConfirm (the `content_hash` of the pending rotating `QuorumBegin` that took effect) |
+| 378 | confirmed_rung_txid | 32 | RotationConfirm (the txid of the rung that confirmed, one of that `QuorumBegin`'s `rotation_rungs`; internal byte order) |
+| 380 | confirmed_block_height | 4 | RotationConfirm (the height of the block holding the rung) |
+| 382 | confirmed_block_hash | 32 | RotationConfirm (the hash of that block, internal byte order) |
 | 360 | challenged_ledger_id | 32 | QuorumChallenge (the ledger whose vault was spent) |
 | 362 | challenged_txid | 32 | QuorumChallenge (the spend, internal byte order) |
 | 364 | challenged_anchor | 32 | QuorumChallenge (the spend's anchor `H`, DEP-03 §On-Chain State Anchor) |

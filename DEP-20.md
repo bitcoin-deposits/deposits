@@ -165,6 +165,22 @@ balances.
   therefore come out of reserves only and pay their own outputs; collateral bears only its share of
   the base fee. With no exits this is the existing proportional split.
 
+**Under `confirmed-vault-v10`** (DEP-18; DEP-05 §When a rotation takes effect) a rotating
+`QuorumBegin` settles nothing when it is recorded. Its exits, dormancy outputs and migration are
+applied by the `RotationConfirm` that records which rung confirmed, and until then they are held:
+
+- a request in a pending rotation's `exit_outputs` is *settling*. It stays locked and stays in the
+  due set of any later rotation of the same vault. `ExitCancel` cannot name it, and its
+  `expires_at_height` does not release it;
+- a deposit in its `dormancy_outputs` or `migration_manifest` has the amount it pays held out of
+  its available balance;
+- if the rotation never takes effect, nothing it named was paid: its requests are still due, its
+  holds are released when another rotation takes effect, and the operator's duty to settle runs on,
+  from the cutoff, until a rotation that takes effect pays them.
+
+Every rotation spends the effective vault, so the rungs of two pending rotations conflict, and no
+exit can be paid twice.
+
 **Off-cycle settlement.** The operator MAY append a `QuorumBegin` to the same
 member set at any time to settle exits early. It resets `quorum_expiry` as any
 rotation does.

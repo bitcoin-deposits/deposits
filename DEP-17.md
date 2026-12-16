@@ -171,6 +171,53 @@ this is dep-16's `Operation::signing_message` (more precisely, its digest): `pk(
 
 **optional args are present only when set.** an arg that an operation omits does not appear in the `args` list — it is not encoded as a zero or a null. this keeps the encoding canonical (one valid form) and lets a field be added to an operation without breaking existing signatures: an instance that doesn't carry the new field produces the byte-identical preimage it did before the field existed. for example, the operator fee budget on an outbound Lightning pay (`InvoiceLock.fee`, DEP-02 tag 221) appears as a `fee` arg on the `spend` op only when the depositor funds one; a legacy amount-only lock omits it and verifies exactly as it did pre-fee. since `args` is sorted by name and decoders reject trailing bytes, the presence or absence of an optional arg is itself committed to — an adversary cannot strip or inject one without invalidating the signature.
 
+### the ledger-bound preimage (`confirmed-vault-v10`)
+
+**a depositor's signature names the ledger** (ruled 2026-12-16; a rule of `confirmed-vault-v10`,
+dep-18, judged under the ledger's active ruleset before the update that carries the operation).
+the preimage above binds a deposit, never a ledger. one key may hold deposits on several ledgers,
+and nothing stops two ledgers from having a deposit with the same `deposit_id`, so a payment the
+depositor signed on one ledger can be collected again on another. under this ruleset the operation
+preimage is version `0x02`, which carries the ledger:
+
+```
+operation_preimage_v2 -> 0x02 (version)
+                         ledger_id(32)              -- the ledger whose chain carries the operation
+                         deposit_id(32)
+                         symbol op_type
+                         list< (symbol name, value) > args     -- sorted by name
+                         u64 nonce
+                         u32 expiry
+```
+
+and `operation_sighash = tagged_hash("dep17/operation", operation_preimage_v2)`. the tag is
+unchanged: the version byte already separates the two forms, as §design principles intends.
+
+- **which ledger.** `ledger_id` is the id of the ledger whose chain the operation is appended to
+  (dep-02 type 2): for a `TransferLock`, the source ledger (the one holding `source_deposit_id`);
+  for a request delivered by `DeliveryEmbed` or escalated (dep-19), the ledger it is addressed
+  to, never the ledger that carries the embedding.
+- **which version.** on a ledger whose active ruleset before the carrying update has this rule, only
+  the `0x02` preimage verifies. a signature over the `0x01` preimage fails the descriptor like any
+  wrong signature, so an operation carrying one is non-conforming, and a member refuses to cosign
+  it. on every other ledger only `0x01` verifies, exactly as before. a wallet reads which form to
+  sign from the ledger's active ruleset (its `LedgerOpen`'s, or its latest `QuorumUpgrade`'s or
+  effective `QuorumBegin`'s `protocol_version`), which the operator advertises (kind 39100) and
+  every replica holds.
+- **across the switch.** an operation signed in one form and appended after the ledger moves to the
+  other no longer verifies. the operator MUST NOT append it. it answers the request with a
+  retryable error that names the ledger's ruleset, and the wallet signs again. a request escalated
+  under dep-19 in the old form is not due once the ledger has moved: the operator cannot append
+  it, and the wallet re-escalates in the new form.
+- **unchanged.** nonce uniqueness and expiry (below) are per deposit and do not depend on the
+  version, so a nonce accepted in one form is taken in the other too. duplicate delivery compares
+  sighashes computed in the form in force. dep-16 evaluates the descriptor against the version's
+  sighash, and no predicate or descriptor changes.
+
+vector (with the implementation): `operation_preimage_v2.json`, the `0x01` and `0x02` preimages and
+sighashes of every depositor-signed operation type, one deposit on two ledgers, and a `0x01`
+signature refused under this ruleset.
+
 ### nonce and expiry
 
 `nonce` and `expiry` are replay protection enforced by the **protocol**, not by the descriptor's predicates:

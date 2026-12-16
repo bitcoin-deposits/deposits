@@ -72,6 +72,190 @@ After `QuorumBegin`, every subsequent update MUST carry the cosignature threshol
 
 **Size policy.** Validators reject any `QuorumBegin` whose `Q` (cosigner count, operator not counted) is not in `VALID_QUORUM_SIZES = {3, 5, 7}` — odd-only so thresholds have a clean majority, ≥3 for redundancy, ≤`MAX_QUORUM_SIZE_POLICY = 7`. This is a policy cap, not a protocol cap — the dispute lottery (see DEP-03 §Custody Lottery) supports up to N=15 disputants, but until production reliability data justifies going higher we limit `Q` to 7 (every cosigner can dispute the operator's custody). Lifting the cap or extending the allowed set is a one-line constant change with no script or wire-format implications.
 
+### When a rotation takes effect (`confirmed-vault-v10`)
+
+**A rotation takes effect only once a rung of it confirms** (ruled 2026-12-16; a rule of
+`confirmed-vault-v10`, DEP-18, judged under the ledger's active ruleset before the rotating
+`QuorumBegin`). Until then the old vault, quorum and expiry stay in force, and the exits,
+dormancy spin-outs and migration it records are not paid. Under every earlier ruleset a
+`QuorumBegin` takes effect when it is appended, as above, and nothing in this section applies.
+
+(Signet, 2026-12-15: ledgers B, D, H, J and L carried a final rotating `QuorumBegin` whose rungs
+never reached the chain. The ledger named a vault that did not exist, its old vault was the only
+coins, and no implementation could rotate or confiscate either. D and L ran value operations for a
+day under the unexecuted rotation's `quorum_expiry`. And an operator can do the same on purpose:
+record a rotation, withhold its rungs, then commit fraud, so that every confiscation is built on an
+outpoint that will never exist.)
+
+*Terms.* A **rotating** `QuorumBegin` is one that spends a current vault (it carries
+`rotation_rungs`, DEP-03 §Fee ladder). Under this rule it is **recorded** when appended and
+**takes effect** at the `RotationConfirm` (DEP-02 disc 48) that names it; in between it is
+**pending**. A `QuorumBegin` with no vault to rotate (the first, or the acquirer's first after a
+`DisputeAcquire`, DEP-06 §"The acquirer's rotation") funds a vault that was confirmed before any
+member cosigned it (DEP-03 §QuorumBegin), so it takes effect when appended, as under every ruleset.
+The ledger's **effective `QuorumBegin`** at a sequence is the latest one that has taken effect at
+or before it, and the **effective vault** is the vault it created: output 0 of the rung its
+`RotationConfirm` names, or the funded vault of a `QuorumBegin` that rotates none.
+
+*Everything reads the effective one.* Every rule that reads "the latest `QuorumBegin`", "the
+governing `QuorumBegin`", "the current quorum" or "the current vault" reads the effective one
+under this rule, never a pending one. In particular:
+
+- the members whose cosignatures count, the cosignature threshold, and the lifecycle tier
+  (§Lifecycle, from the effective `quorum_expiry`);
+- §Deposed operator's "at or after the latest `QuorumBegin`";
+- DEP-11 §Quorum Rotation's value-moving updates past expiry, and the ground of a
+  `quorum_expired` dispute (DEP-06 `QuorumExpired`): a pending rotation's `quorum_expiry`
+  never governs, so a value-moving update past the effective expiry is non-conforming however
+  many rotations are pending;
+- the vault a rotation spends, its fee ladder and the reference feerate (DEP-03), and the
+  obligation limit (§Co-Signer Obligations 3: the effective `reserves_amount`);
+- the governing `QuorumBegin` of a confiscation and the lottery's recovery voters (DEP-06), with
+  the exception under "Disputes" below;
+- the dormancy parameters (DEP-20 §8) and the ledger's active ruleset: a pending `QuorumBegin`'s
+  `protocol_version` takes effect with it.
+
+*What members cosign between recording and confirmation.* Every update after a pending
+`QuorumBegin` is cosigned by the effective quorum, at its threshold for the update's class and
+the tier at the update's `block_height` (§Lifecycle), under its `quorum_expiry` and its members'
+terms (§Member Terms, the operation expiry window). The members a pending rotation seats sign
+nothing for the ledger until it takes effect, though each SHOULD keep a replica from its
+`QuorumAddMember` on. The rungs themselves are signed by the members of the vault they spend,
+the effective vault, as DEP-03 §Rotation ordering says.
+
+*What recording does.* A rotating `QuorumBegin` is validated when recorded exactly as under
+earlier rulesets (its quorum's size, the expiry bound, born expired, the collateral floor, its
+rungs as the ladder from the effective vault, the exits due, the dormancy bucket, any migration),
+at the effective quorum's cosignature requirement. Recording it changes only two things: the set of
+pending rotations, and the holds below. It promotes no staged member, and changes no active member,
+`quorum_expiry`, reserves or collateral amount, active ruleset or reference feerate, and debits no
+deposit.
+
+*Holds.* While a rotation is pending, what it pays is held, so that no operation can spend money
+it may still pay out:
+
+- an exit request named in a pending rotation's `exit_outputs` is **settling**. Its amount is
+  already in `locked_balance` (DEP-20 §3). An `ExitCancel` naming a settling request is
+  non-conforming, and its `expires_at_height` does not release it while it is settling;
+- a deposit named in a pending rotation's `dormancy_outputs` or `migration_manifest` is **held**
+  for the amount that rotation pays it. Its available balance is `balance − locked_balance −
+  held`, where `held` is the largest amount any pending rotation pays it from these two lists
+  (DEP-20 §8.1 never puts a deposit with a locked balance or a pending exit in the bucket, so the
+  two kinds of hold never meet). A hold is not part of a balance commitment (DEP-02 §Balance
+  Commitments declares `balance` and `locked_balance` only).
+
+A hold changes no balance, so a ledger whose rotation never confirms owes exactly what it owed
+before the rotation was recorded, and the effective vault still covers it.
+
+*Taking effect.* `RotationConfirm` names the pending `QuorumBegin` by `content_hash`, the rung that
+confirmed by txid, and the block holding that rung by height and hash (DEP-02 TLVs 376–382).
+Applying it applies the named `QuorumBegin` at this sequence, exactly as an earlier ruleset applies
+a `QuorumBegin` when it is appended: its `quorum_members` (as recorded) become the active set, and
+its `quorum_expiry`, amounts (rung i's, with the collateral less `1000 × Δ_i`, DEP-03 §Fee ladder),
+`protocol_version` and `reference_feerate_sat_vb` govern from the next update. Its exits settle
+(each deposit's `balance` and `locked_balance` debited, the requests removed, DEP-20 §3), its
+dormancy outputs debit their deposits to zero, its migration manifest leaves the ledger, and it
+consumes its `DormancyNotice` (DEP-20 §8). Every other pending rotation spent the same vault, which
+the named rung has now spent, so it is **void**: its holds are released, the requests it named
+are pending again (and released at once if their `expires_at_height` is at or below this update's
+`block_height`), and its notice is outstanding again unless the named rotation consumed it. The
+staged set is left as it stands. A member removed after the rotation was recorded is still seated
+by it, since its key is in the vault script; an operator that does not want it seated supersedes
+the rotation first, or removes the member afterwards.
+
+A `RotationConfirm` is an establishment operation (§Lifecycle), cosigned by the effective quorum,
+the one it replaces, at that quorum's establishment threshold for the tier at its `block_height`,
+so it can be recorded however late. It is balance-touching for every deposit it debits. A member
+cosigns it only if:
+
+1. the named `QuorumBegin` is pending on its replica, and the rung is in its `rotation_rungs`;
+2. its own chain holds the rung in the named block, at the depth it requires of a first
+   `QuorumBegin`'s vault (DEP-03 §QuorumBegin: by default 6 on mainnet, 3 on testnet and signet,
+   1 on regtest). A chain view that cannot tell (the block not yet seen, the depth not reached)
+   refuses for now, with a retryable reason.
+
+The operator MUST append the `RotationConfirm` within `service_response_blocks` of its rung
+reaching that depth (DEP-11). Until it does, the old quorum's expiry keeps running, so the delay
+costs only the operator. Once a member's chain shows a rung of a pending rotation at that depth,
+the member MUST NOT cosign another rotating `QuorumBegin` of the ledger: that one would spend a
+spent vault.
+
+*Why it is deterministic.* Every effect of a rotation on the ledger is applied at a recorded
+update, so replaying a ledger reads nothing from the chain, and every replayer reaches the same
+state whatever its chain shows, whenever it replays, and from whatever history it holds. The chain
+is read in exactly two places, and neither makes a verdict depend on a height nobody recorded:
+
+- a member deciding whether to cosign a `RotationConfirm` (above). Its confirmation depth is the
+  same margin every on-chain check in this protocol relies on. A reorganisation deeper than it,
+  after the `RotationConfirm` is recorded, is outside the model, as it is for a first
+  `QuorumBegin`'s vault. A shallower one before it only delays it.
+- a judge of a spend, which reads which outpoint the spend consumed from the spend's own input
+  (DEP-03 §Fee ladder), never from the unspent output set.
+
+A `RotationConfirm` whose rung is not in the named block is a `NonConformingUpdate` against its
+signers. Only a judge holding the named block can prove it: one that sees the block without the
+rung proves it, and one that cannot find the block reaches no verdict. A block not on a judge's
+chain is never a fault (DEP-02 §Block height and hash), so missing chain data never becomes an
+accusation. A ledger replayed under a ruleset without this rule needs no `RotationConfirm`, and
+one that carries one anyway is non-conforming there (an unknown operation).
+
+*Superseding a rotation that does not confirm.* While a rotation is pending, the operator MAY
+record another rotating `QuorumBegin`. It spends the effective vault, the same outpoint as the
+pending one, so the rungs of all the pending rotations conflict and at most one of them ever
+confirms. That one pays its own exits, and no exit is paid twice. The new rotation's due set is
+computed from the ledger as always (DEP-20 §3), so it names again every request a pending rotation
+is settling: those are still pending requests. A pending rotation stays pending, not void, until a
+`RotationConfirm` or a confiscation spends the vault: its rungs exist and may still confirm, and if
+one does, that is the rotation the `RotationConfirm` names. Holders of rungs (DEP-03 §Rotation
+ordering, step 4) broadcast only the latest pending rotation's.
+
+A member cosigns a superseding `QuorumBegin` only once every pending rotation of the vault has had
+its ladder's window: the tip is at least `h + 6 × r`, with `h` that rotation's `block_height` and
+`r` its number of rungs, so its top rung has been broadcast for 6 blocks without confirming. This
+is cosign policy, not a validity rule: it keeps an operator from churning rotations while the
+depositors' exits wait, and a judge never reads it.
+
+*If it never confirms.* A pending rotation that never confirms never takes effect. The effective
+quorum keeps cosigning under its own expiry. When that expiry passes, value-moving updates become
+uncosignable (DEP-11), and the expiry cascade, re-establishment and `quorum_expired` disputes all
+run against the effective vault (§Lifecycle, DEP-06 §Race). The exits it was settling stay locked
+and due. The operator's duty to pay them (DEP-20 §3) is met only by a rotation that takes effect,
+and its censorship clock runs from the cutoff as before. The pending rotation ends when a later
+rotation takes effect, or when a confiscation of the effective vault confirms.
+
+*Disputes.* A dispute's vault is the effective vault at its fork point, so a rotation pending at
+the fork point shields nothing. The confiscation is built by the effective quorum's voters, under
+the effective expiry's tiers, and the fork point's obligations include every exit and spin-out the
+pending rotation would have paid, since none was paid. So an operator that records a rotation,
+withholds its rungs and then commits fraud is confiscated from the vault it actually holds.
+
+If instead the effective vault was spent by a rung of a rotation pending at the fork point (the
+operator broadcast it in a race with the confiscation, or it confirmed while a freeze kept its
+`RotationConfirm` from being recorded, §Deposed operator), the dispute's vault is that rung's
+output 0. The confiscation is built and judged as if that rotation had taken effect at the fork
+point: its quorum the voters, its expiry the tiers, its settlement applied to the obligations.
+That is exactly how every earlier ruleset reads a `QuorumBegin` at or before the fork point. A
+judge knows which case it is in from the confiscation's input, which names the vault it spends.
+`confiscation-held` (cl-deposits, 2026-12-16: hold every confiscation while the governing
+`QuorumBegin`'s rungs never confirmed) is therefore unneeded under this rule, because the effective
+vault always exists on chain: it was created by a confirmed rung, or checked on chain when
+cosigned. Any spend of it is either a rung of a pending rotation (followed, as above), a
+confiscation, or an `UnauthorizedVaultSpend` (DEP-06).
+
+*Expiry disputes and re-establishment.* A `quorum_expired` dispute's ground is the effective
+`quorum_expiry` at its `last_valid_sequence`. A pending re-establishment answers it only once its
+rung confirms. That is already `strict-lottery-v8`'s reading (§When a `quorum_expired` dispute
+ends), which this ruleset carries: the `reestablished` yield names the `QuorumBegin` whose rung
+confirmed, which is the one a `RotationConfirm` names or will name.
+
+*The acquirer's rotation* (DEP-06 Phase 4) is unchanged. Its first `QuorumBegin` rotates no
+vault, so it takes effect when recorded. The rotation it then begins at once to pay the exits
+due at custody is a rotating `QuorumBegin` like any other, and is pending until its rung confirms.
+
+Vectors (with the implementation): `rotation_effect.json` (the state after recording, after a
+`RotationConfirm`, after supersession, and under `yield-evidence-v9` for contrast);
+`rotation_confirm_cosign.json` (the cosign checks).
+
 ### Removing Members
 
 `QuorumRemoveMember` (disc 44) takes effect **immediately** on the ledger — the named member is dropped from both the active set and the pending set on apply. No subsequent `QuorumBegin` is required for the member to lose voting rights. However, the on-chain Taproot UTXO still encodes the pre-remove member set, so spends continue to require the removed member's signature until the next `QuorumBegin` rotates the multisig. This creates a window in which ledger-level cosig thresholds use the shrunken quorum while on-chain spends cannot proceed without the departing member — operators typically follow a `QuorumRemoveMember` with a `QuorumBegin` in the next ledger update to close the window.

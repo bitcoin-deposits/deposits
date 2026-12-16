@@ -41,6 +41,7 @@ the registry is append-only. each entry names a reserves-cascade family and the 
 | `grounded-arms-v7` | `cltv-offset-v2` | `balance-anchor-v6`'s rules plus grounded arms (§grounded-arms-v7) |
 | `strict-lottery-v8` | `cltv-offset-v2` | `grounded-arms-v7`'s rules plus the strict lottery (§strict-lottery-v8). **Draft: not frozen**, it may still gain a rule on the lottery's recovery voters |
 | `yield-evidence-v9` | `cltv-offset-v2` | `strict-lottery-v8`'s rules plus evidence-carrying yields (§yield-evidence-v9) |
+| `confirmed-vault-v10` | `cltv-offset-v2` | `yield-evidence-v9`'s rules plus ledger-bound signatures, canonical fork siblings, rotations that take effect on confirmation, and yields judged by the claim's witness (§confirmed-vault-v10). **Draft: not frozen**, and no policy names it |
 
 before this section existed, the pre-release registry was amended in place: the tier-1 minority (2026-10-02), and the rules of october 2026, which went in as rules of every ruleset. from 2026-10-29 the entries above are frozen. a change to what a named ruleset enforces is a new name.
 
@@ -80,6 +81,93 @@ It also carries the **re-arm round** of an unclaimed lottery ([dep-06](DEP-06.md
 `yield-evidence-v9` (2026-11-23) is `strict-lottery-v8`'s rules plus **evidence-carrying yields** ([dep-06](DEP-06.md) §"What a yield must say"). A `DisputeYield` MUST carry exactly one reason (DEP-02 TLV 367 `lost_to`, 369 `reestablished`, 371 `excluded_by` or 373 `superseded_by`). A fork MUST refuse a yield with none, or with more than one. A yield whose reason does not check is void: it ends no round and frees no pledge. It is judged under the ruleset in force at the dispute's fork point, as grounded arms are, so it never judges a yield on a fork of an earlier ruleset. It is in the `cltv-offset-v2` family, so a ledger moves to it by `QuorumUpgrade` or `QuorumBegin`. It adds no proof type. The reasons are odd TLVs, so a node that does not know them still decodes the yield; it does not enforce them, and a member that does not declare this ruleset blocks a quorum from naming it.
 
 It changes one reading of an older rule. Under this ruleset a yield followed by the yielder's binding claim of its round is only ever a void yield. Under earlier ones it is the case [dep-06](DEP-06.md) §"A claim after the claimant's own yield" rules on (the advantage rule, ruled 2026-11-23). That rule applies under every ruleset: the claimant is custodian.
+
+### confirmed-vault-v10
+
+**Draft, not yet frozen** (2026-12-16). Its rules are specified below. A node declaring it declares
+the draft's rules as written here. The reference implementations register it and declare it on
+their development branches, so its rules can be built and tested against ledgers that name it, but
+no policy names it (§operator policy stops at `yield-evidence-v9`). Advertising is a promise (§version
+negotiation), so a release MUST NOT declare `confirmed-vault-v10` until it enforces all four rules.
+
+`confirmed-vault-v10` is `yield-evidence-v9`'s rules plus the four rulings of 2026-12-16 (cl-deposits
+`docs/CHAOS.md`, "Protocol rulings, Dec 16 2026"). It is in the `cltv-offset-v2` family, so a ledger
+moves to it by `QuorumUpgrade` or `QuorumBegin`. Existing ledgers are judged as before until they
+move. Each rule has its own flag in both implementations (cl-deposits `ruleset-rule-p`, deposits-rust
+`ruleset_*`), and the shared vector `ruleset_rules.txt` pins every ruleset against every flag:
+
+| # | rule | specified in | judged under | flag (cl / Rust) |
+|---|---|---|---|---|
+| 1 | **a depositor's signature names the ledger**: the operation preimage is version `0x02`, carrying `ledger_id` | [dep-17](DEP-17.md) §the ledger-bound preimage | the ledger's active ruleset before the carrying update | `:ledger-bound-signatures` / `ruleset_ledger_bound_signatures` |
+| 2 | **siblings on a fork count by lowest `content_hash`, and signing two is an `Equivocation`** by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
+| 3 | **a rotation takes effect only once a rung of it confirms**: vault, quorum, expiry, ruleset and settlement wait for the `RotationConfirm` (disc 48); until then the effective ones stay in force | [dep-05](DEP-05.md) §When a rotation takes effect; [dep-02](DEP-02.md) disc 48, TLVs 376–382; [dep-03](DEP-03.md) §Fee ladder, §Rotation ordering; [dep-20](DEP-20.md) §3 | the ledger's active ruleset before the rotating `QuorumBegin` | `:confirmed-rotation` / `ruleset_confirmed_rotation` |
+| 4 | **a yield's `lost_to` is judged by the claim's own witness**, as an acquire's author is | [dep-06](DEP-06.md) "What a yield must say", reason 1 | the ruleset at the dispute's fork point | `:yield-claim-witness` / `ruleset_yield_claim_witness` |
+
+Rules 2 and 4 convict, or void a yield, only on a dispute whose fork point is under this ruleset.
+Rule 1 judges only operations carried after the ledger moved to it. Rule 3 changes how a rotation
+recorded under it applies, so a ledger's history up to its move replays exactly as before.
+
+**Moving to it.** A `QuorumBegin` that names `confirmed-vault-v10` on a ledger still under an earlier
+ruleset takes effect when appended, since rule 3 is judged under the ruleset before it. Every later
+rotation is pending until it confirms. A ledger that moves by `QuorumUpgrade` first (same family, no
+vault move) has every rotation after the upgrade judged under rule 3. That is the recommended path.
+
+**What it makes unnecessary.** Under rule 3 the effective vault always exists on chain, so
+cl-deposits' `confiscation-held-p` (ab5e525, which holds every confiscation while the governing
+`QuorumBegin`'s rungs never confirmed) never holds on a ledger under this ruleset. It stays for
+earlier rulesets, where a final rotating `QuorumBegin` can still name a vault that never existed
+(P1 in `CHAOS.md`).
+
+**Open choices.** The rulings settle what each rule is. They leave the following choices to the
+draft, each made in the text above as recommended here, and open to review before the entry is
+frozen:
+
+1. *How a rotation's effect is recorded* (rule 3). (a) **An explicit `RotationConfirm` update,
+   cosigned (recommended)**: every effect lands on a recorded update, so replay needs no chain data;
+   (b) a TLV on the operator's next update after the rung confirms: the same, without a new
+   operation, but every operation type then carries a settlement; (c) implicit, from the rung's
+   confirmation height: rejected, because no verdict could be reached from the ledger alone, and a
+   reorganisation would change a replay.
+2. *Who cosigns `RotationConfirm`* (rule 3). (a) **The effective quorum, as an establishment
+   operation (recommended)**: it is the quorum in force, and the tier cascade lets the confirmation be
+   recorded however late, down to the operator alone at tier 3; (b) a majority of the incoming
+   quorum, the members whose vault it now is, though they have signed nothing for the ledger yet;
+   (c) either one.
+3. *Which ruleset judges rule 3*. (a) **The ledger's active ruleset before the `QuorumBegin`
+   (recommended)**: §which ruleset judges what's default for every other rule, and a rule does not
+   decide its own adoption; (b) the ruleset the `QuorumBegin` names: then the move to this ruleset
+   is itself pending, and the pending `QuorumBegin` decides how it applies.
+4. *When a pending rotation may be superseded* (rule 3). (a) **Once each pending rotation's ladder
+   has had its window, `h + 6 × rungs`, as member cosign policy (recommended)**; (b) at any time;
+   (c) the same window as a validity rule. Supersession is safe at any time (the rungs conflict on
+   chain), so this only limits churn, and a judge never needs to read it.
+5. *A member removed while its seat is pending* (rule 3). (a) **Seated anyway on confirmation
+   (recommended)**: its key is in the vault script, and the ledger must follow the chain; (b) the
+   removal voids the pending rotation: the chain can still confirm it, so this cannot hold.
+6. *A rung that confirms while the ledger is frozen* (rule 3). (a) **No `RotationConfirm` is
+   recorded (members are deposed from cosigning), and the dispute's confiscation follows the
+   chain to the rung's output, as if the rotation took effect at the fork point (recommended)**; (b)
+   allow `RotationConfirm` on a frozen ledger: it changes nothing a judge reads, since the spend
+   names its input.
+7. *The switch to the `0x02` preimage* (rule 1). (a) **Strict: under this ruleset only `0x02`
+   verifies (recommended)**, and the operator answers an old-form request with a retryable error;
+   (b) a grace window in which `0x01` still verifies for operations whose `expiry` is within some
+   blocks of the move. Under (b), an old signature that could be replayed on another ledger stays
+   valid for exactly that window.
+8. *The reach of rule 2*. (a) **Every pair of siblings on a fork, except `DisputeEnter`s that fork
+   from the ledger (recommended)**: two yields, or two acquires, at one fork sequence are the same
+   ambiguity as two arms; (b) arms only, as the ruling's example.
+9. *What signing two arms costs inside the dispute* (rule 2). (a) **Nothing beyond the
+   `Equivocation` proof (recommended)**: the counted sibling still counts, the proof is presented
+   on the author's own ledgers, and a `DisputeEnter` that carries it puts the author in
+   `Accused(grounds)`, which under the strict lottery already leaves it out of the lottery; (b)
+   also leave the double armer out of the eligibility cut by itself (`ADVERSARIAL.md` option b).
+   The ruling's "everyone counts the lowest" reads as (a).
+
+Vectors, each added with its rule: `operation_preimage_v2.json` (rule 1); `fork_siblings.json`
+(rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3); the `claim_witness`
+cases of `yield_evidence.json` (rule 4). The registry vector `ruleset_rules.txt` and the
+`confirmed-vault-v10` cases of `ruleset_naming.txt` exist now.
 
 ### which ruleset judges what
 

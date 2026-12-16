@@ -159,6 +159,13 @@ extra fee is borne by the collateral, never the reserves: when rung i confirms, 
 collateral reads `collateral_amount − 1000 × Δ_i`. The `QuorumBegin`'s amounts are rung 0's. Exits
 and migration outputs pay their share at rung 0's feerate (DEP-20 §3) whichever rung confirms.
 
+Under `confirmed-vault-v10` (DEP-18) a rotating `QuorumBegin` is pending until a `RotationConfirm`
+records which rung confirmed, and the ledger's vault is the **effective vault**, the one created by
+the latest `QuorumBegin` that took effect (DEP-05 §When a rotation takes effect). Every rotation
+spends the effective vault, and so does every confiscation, except one whose vault a pending
+rotation's rung has already spent (DEP-05, "Disputes"). The rest of this paragraph is how
+every ruleset reads which rung confirmed.
+
 The ledger's vault is output 0 of the rung that confirmed. Every implementation determines it from
 the chain the same way: the rung whose output 0 exists on its chain (unspent, or spent by a later
 confirmed transaction). Only one can confirm, since all spend the same outpoint; before one confirms
@@ -200,7 +207,8 @@ for a `QuorumBegin` that already names it:
    the unsigned rungs as `rotation_rungs_tx` (hex, rung order). Instead of the on-chain outpoint
    check, a cosigner MUST verify that the rungs are, byte for byte, the ladder it builds; that their
    txids are `rotation_rungs` in order, rung 0's also `new_outpoint_txid`; that they spend the
-   replica's current vault; and that rung 0 pays output 0 `(reserves_amount + collateral_amount) /
+   replica's current vault (under `confirmed-vault-v10` the effective vault, never a pending
+   rotation's, DEP-05 §When a rotation takes effect); and that rung 0 pays output 0 `(reserves_amount + collateral_amount) /
    1000` sats to `reserves_id`. A `QuorumBegin` with no current vault (the first, or the first after
    a `DisputeAcquire`) keeps the on-chain check.
 3. Once the `QuorumBegin` is final (operator-signed, cosigned to its requirement, published), the
@@ -217,7 +225,9 @@ for a `QuorumBegin` that already names it:
    keep broadcasting while no rung has confirmed, and broadcasts rung `min(k − 1, ⌊(tip − h) / 6⌋)`,
    `h` the `QuorumBegin`'s signed height: rung i once the `QuorumBegin` is 6·i blocks old, a BIP-125
    replacement of the one below. Every holder computes the same schedule, so all push the same rung
-   (policy, not consensus).
+   (policy, not consensus). Under `confirmed-vault-v10` a holder broadcasts only the latest pending
+   rotation of the vault, and stops once a rung of any of them confirms. The operator records that
+   with a `RotationConfirm` (DEP-05 §When a rotation takes effect).
 5. If the old vault is spent by any other transaction, that spend is an `UnauthorizedVaultSpend`
    (DEP-06).
 
@@ -531,6 +541,29 @@ takes a new entry over a fork it holds MUST reach the same counted entry whateve
 received the updates in: it keeps every update of the disputant it has not placed on the counted
 fork (a superseded fork's, or one whose entry it has not yet seen) until it is no longer needed,
 and recomputes from what it holds. Superseding ends no pledge (§"When a pledge is live").
+
+**Siblings on a fork** (`confirmed-vault-v10`, DEP-18; judged under the ruleset at the dispute's
+fork point; ruled 2026-12-16). Two or more updates signed by one disputant that share a
+`previous_hash`, where that `previous_hash` is the chain hash of an update the same disputant
+signed (its `DisputeEnter` or an update after it), are **siblings**. Every reader counts only the
+sibling with the lowest `content_hash` (bytes, ascending), and the counted chain continues only
+through it. A sibling that does not count is no update of the dispute: an arm that is not the
+counted sibling is no arm in any round and counts against no bound, no arm manifest names it (a
+manifest's `(armer, sequence)` names the counted sibling), and nothing chained onto it is on the
+counted chain. As for entries, this is a function of the set of updates held: a reader that later
+receives a lower sibling recomputes from what it holds and keeps every sibling until the dispute
+ends. `DisputeEnter`s that fork from the ledger at one sequence are not siblings in this sense.
+Their `previous_hash` is an operator's update, and the canonical order above already decides
+between them. Signing two siblings is an `Equivocation` by the fork's author (DEP-06 §Proof Construction,
+"A fork author's equivocation"), provable on its own ledgers.
+
+Under earlier rulesets nothing breaks the tie. Implementations read siblings in different ways
+(cl-deposits kept the first it received, deposits-rust the last in relay order), and both siblings
+count against the four-arm bound. Voters that kept different arms then rebuild different re-arm
+spends and refuse each other's, so tier 0 never forms (regtest 2026-12-16, scenario
+`arm-equivocate`, ledger 231894fc). Vector (with the implementation): `fork_siblings.json` (the
+counted sibling, chains through either sibling, a lower sibling received late, entries at one
+sequence untouched, and the `Equivocation` proof of a fork author).
 The fork point, the anchor, the shape (respectful or punitive), the armers and the obligations
 are all read from the dispute so reduced, by every builder, cosigner, watch and verifier alike, and
 so are the lottery's recovery voters (DEP-06 Phase 3: Q's members less the operator), every

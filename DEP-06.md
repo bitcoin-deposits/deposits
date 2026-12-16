@@ -44,6 +44,29 @@ The list above is descriptive; `proof_type_byte` is the wire discriminant:
 | 5 | `NonConformingUpdate` (list 5) | | 10 | `UnauthorizedVaultSpend` (list 7) |
 | | | | 11 | `UnhonouredObligation` (§Confiscation obligations) |
 
+**A fork author's equivocation** (`confirmed-vault-v10`, DEP-18; judged under the ruleset at the
+dispute's fork point; ruled 2026-12-16). Two different updates signed by one member that are
+siblings on its fork (DEP-03 §"Siblings on a fork": one `previous_hash`, the chain hash of an
+update the same member signed on the fork, and neither a `DisputeEnter`) are an `Equivocation`
+whose accused is that member, not the ledger's operator. DEP-02 forbids signing twice at one
+sequence, and a member's fork is a chain it signs exactly as an operator signs its ledger. The
+`ledger_id` is the disputed ledger's, and
+
+    evidence_bytes = ascii_hex(parent_update) || ascii_hex(sibling_low) || ascii_hex(sibling_high)
+
+with the siblings ordered by `content_hash`, ascending, and all three in their DEP-02 encoding.
+A verifier requires that all three verify under the accused key with the ledger's `ledger_id`;
+that both siblings carry `parent_update`'s sequence plus one and its chain hash as
+`previous_hash`; that the accused is not the ledger's operator at `parent_update`'s sequence (so
+`parent_update` is on a member's fork, not the operator's chain, whose double signing is the
+operator's `Equivocation`); that neither sibling is a `DisputeEnter`; and that the two
+`content_hash`es differ. The proof is punitive. Like every proof against a member, it is
+presented on the accused's own ledgers (DEP-05 §Slashing). Within the dispute it was signed in,
+it changes nothing by itself: the counted sibling still counts (DEP-03). A `DisputeEnter` of
+that dispute that carries it puts the author in `Accused(grounds)`, and under the strict lottery
+that leaves it out of the lottery (DEP-03 §The accused never win). Under an earlier ruleset two
+siblings on a fork prove nothing.
+
 For `DisputeDereliction` (DEP-19 §6), `accused_pubkey` is the derelict member, `ledger_id` the
 ledger it is slashed on (one it operates), and
 
@@ -435,7 +458,7 @@ Members and replicas follow the winner's chain from its binding acquire, and a w
 
 **What a yield must say** (`yield-evidence-v9`, DEP-18; ruled 2026-11-23). Under `yield-evidence-v9`, judged under the ruleset in force at the dispute's fork point (the fork's own), a `DisputeYield` MUST carry exactly one **reason**, each a 32-byte hash (DEP-02 TLVs 367, 369, 371, 373), and every member replaying a fork MUST refuse a yield that carries none or more than one. A yield ends a round only because something ended it, and the reason names that thing so any judge can check it:
 
-1. `lost_to`: the txid of **another participant's claim** that binds (§"An acquire binds once its claim confirms") for a round at or after the yielder's latest arm on the fork before the yield. The claim MUST be confirmed at or below the yield's signed `block_height` (the yielder had seen it bind when it signed). It MUST NOT be the yielder's own claim: a claim whose output 0 pays a `target_reserves` the yielder declared in this dispute, or whose input 1 spends a replacement collateral the yielder declared, is the yielder's and makes the yield invalid.
+1. `lost_to`: the txid of **another participant's claim** that binds (§"An acquire binds once its claim confirms") for a round at or after the yielder's latest arm on the fork before the yield. The claim MUST be confirmed at or below the yield's signed `block_height` (the yielder had seen it bind when it signed). It MUST NOT be the yielder's own claim: a claim whose output 0 pays a `target_reserves` the yielder declared in this dispute, or whose input 1 spends a replacement collateral the yielder declared, is the yielder's and makes the yield invalid. Under `confirmed-vault-v10` (DEP-18; judged under the ruleset at the dispute's fork point; ruled 2026-12-16) whose claim it is is read from the claim's own witness, as an acquire's author is (§"An acquire binds once its claim confirms", vector `acquire_author.json`), and the declared addresses are not read. The claim's claimant is the sole participant's key, or the key the draw selects by the revealed leaf and the preimages beside it. The claim is the yielder's own iff its claimant is the yielder's key. A spend through no claim leaf has no claimant and is no participant's claim, so a `lost_to` naming it is invalid. Declared addresses decide nothing because any participant can declare any address: a winner that declared a loser's `target_reserves` could void that loser's honest yield, and a winner whose claim pays an address no one declared could name its own claim and release its own pledge. Vector (with the implementation): the `claim_witness` cases of `yield_evidence.json`.
 2. `reestablished`: the hash (`content_hash`) of the **re-establishing `QuorumBegin`**: an update on the operator's chain after the dispute's fork point (its sequence above the `last_valid_sequence` of the fork's latest `DisputeEnter`), on a fork whose `DisputeEnter` is for a lapsed quorum, with its spend of the vault confirmed (DEP-05 §When a `quorum_expired` dispute ends, the `strict-lottery-v8` rule, which this ruleset carries). This is the existing expiry-ends judgment, with the answer named. An un-armed disputant's mandatory yield is this case.
 3. `excluded_by`: the txid of the **confiscation, or the re-arm recovery spend, that created a lottery the yielder armed for and is not in**: confirmed at or below the yield's `block_height`; the transaction that spends the dispute's vault (round 1) or a re-arm spend in the chain of re-arm spends leading back to it (round 1 + the spends followed), of a round at or after the yielder's latest arm; and the yielder's x-only key absent from the participant set the judge rebuilds for that lottery (DEP-03 §Eligibility snapshot, the arm manifests of DEP-03 §Arm manifests for a later round): it armed after the cut, was accused, or was otherwise excluded.
 4. `superseded_by` (ruled 2026-11-24): the hash (`content_hash`) of the **yielder's own later `DisputeEnter` that supersedes the fork**. It is valid only on a fork that **never armed** (no `DisputeArmed` on it, so no pledge and no arm manifest names it), and only if the named update is a `DisputeEnter` signed by the same disputant, of the same ledger, on the ledger (its disputant's chain of that ledger holds it), and later: a punitive `DisputeEnter` (any reason other than `quorum_expired`) at a sequence not below the yielded fork's own `DisputeEnter`, or any `DisputeEnter` at a higher sequence. Anything else makes the yield invalid, so void. This is the stand-down of an un-armed dispute for a punitive one of the same ledger (§"Where a yield is valid", signet 5effb9e8): the expiry ground is not answered, but the dispute is replaced, and the replacement is what the yield names. A builder signs the superseding `DisputeEnter` first, so the yield can name its hash, and publishes the yield before it; a judge that has not yet seen the named `DisputeEnter` reaches no verdict yet.
