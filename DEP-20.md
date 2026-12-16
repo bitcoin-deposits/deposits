@@ -363,6 +363,14 @@ operator MAY re-offer. No party is obliged to take a bucket.
   outpoint (`new_outpoint_txid`, `migration_vout`) is recorded. If it did not, the accept is
   resolved with nothing credited. The credits draw on the accept's reservation; the receiver
   absorbs the sub-satoshi remainder of `floor(Σ / 1000)`. No other operation credits a migration.
+  The fold reads signatures only, and anyone can sign such a pair. So a member asked to cosign a
+  `MigrationCredit` MUST refuse one that migrated unless it shows a migration that paid this accept on
+  the member's own chain (DEP-06 §The migration), and, where the accept names its source and no
+  confiscation swept the output, any whose two updates are not on the source ledger's own chain (DEP-06,
+  *The source's chain*): else the operator credits deposits that nobody paid for, or ends its accept with
+  nothing credited while the migration is on its way. What the member cannot read yet it does not sign
+  yet. One that the new operator signed before its first `QuorumBegin`, with no quorum to ask, stands
+  only if it shows such a migration.
 - *Splice.* The receiver MUST splice the migration output into its vault (§4) at its next rotating
   `QuorumBegin`; a rotating `QuorumBegin` that does not splice the recorded outpoint is
   `NonConforming` (DEP-19 §5). The output sits at the vault's own script, so it is spent through
