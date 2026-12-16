@@ -197,6 +197,12 @@ unchanged: the version byte already separates the two forms, as §design princip
   (dep-02 type 2): for a `TransferLock`, the source ledger (the one holding `source_deposit_id`);
   for a request delivered by `DeliveryEmbed` or escalated (dep-19), the ledger it is addressed
   to, never the ledger that carries the embedding.
+- **which operations.** every operation preimage signed on the ledger: the depositor-signed ledger
+  operations, a `transfer_release` whose completion script asks for a signature, and the `receive`
+  authorization an operator asks for before it credits a deposit that requires one (it is checked by
+  the operator alone and never recorded, and is bound to the ledger that holds that deposit). inside
+  a `Batch` (dep-02) an operation is judged exactly as it is alone, against the state the operations
+  before it left, so its signature must verify there too.
 - **which version.** on a ledger whose active ruleset before the carrying update has this rule, only
   the `0x02` preimage verifies. a signature over the `0x01` preimage fails the descriptor like any
   wrong signature, so an operation carrying one is non-conforming, and a member refuses to cosign
@@ -205,8 +211,14 @@ unchanged: the version byte already separates the two forms, as §design princip
   effective `QuorumBegin`'s `protocol_version`), which the operator advertises (kind 39100) and
   every replica holds.
 - **across the switch.** an operation signed in one form and appended after the ledger moves to the
-  other no longer verifies. the operator MUST NOT append it. it answers the request with a
-  retryable error that names the ledger's ruleset, and the wallet signs again. a request escalated
+  other no longer verifies. the operator MUST NOT append it, even when it judged the request before
+  the move. it answers the request with a retryable error that names the ledger's ruleset, and the
+  wallet signs again. the error is free text that contains the marker `[resign ruleset=<name>]`,
+  given only when the signature is valid in the other form: a signature that is wrong in both, or
+  names another ledger, is an ordinary refusal. the wallet notes the ruleset, signs the same
+  operation (same nonce, expiry and ids) in the form that ruleset takes, and sends it once more. the
+  ledger may move either way: a seat taken by a member that does not declare `confirmed-vault-v10`
+  returns it to the earlier ruleset. a request escalated
   under dep-19 in the old form is not due once the ledger has moved: the operator cannot append
   it, and the wallet re-escalates in the new form.
 - **unchanged.** nonce uniqueness and expiry (below) are per deposit and do not depend on the
@@ -214,9 +226,16 @@ unchanged: the version byte already separates the two forms, as §design princip
   sighashes computed in the form in force. dep-16 evaluates the descriptor against the version's
   sighash, and no predicate or descriptor changes.
 
-vector (with the implementation): `operation_preimage_v2.json`, the `0x01` and `0x02` preimages and
-sighashes of every depositor-signed operation type, one deposit on two ledgers, and a `0x01`
-signature refused under this ruleset.
+**what remains while rulesets differ.** the rule protects an operation signed in the `0x02` form. a
+`0x01` signature still names no ledger, and is good on every ledger that takes that form and holds
+the deposit. a wallet that believes an advertisement or a refusal naming an earlier ruleset for a
+ledger that is in fact under this one makes such a signature. it is worth nothing on that ledger, and
+can be replayed only on a ledger still under an earlier ruleset, where every signature already has
+this weakness. it ends when no ledger the key is used on is under an earlier ruleset.
+
+vector: `operation_preimage_v2.json`, the `0x01` and `0x02` preimages and sighashes of every
+depositor-signed operation type, one deposit on two ledgers, with a signature in each form, and which
+of them each ledger takes under `yield-evidence-v9` and under this ruleset.
 
 ### nonce and expiry
 

@@ -486,6 +486,7 @@ Each inner op is encoded as a standalone TLV-LedgerOperation; the outer Batch's 
 
 - **Non-empty.** A batch with zero inner ops is rejected.
 - **Bounded.** A batch with more than `MAX_BATCH_OPS` inner ops is rejected. The cap bounds both per-update validation cost and fraud-proof scanner cost — even though Batch nesting is forbidden, a single deep batch could pathologically inflate scan time.
+- **Judged one by one.** Under `confirmed-vault-v10` (DEP-18) each inner op is held to every rule it is held to alone, the depositor's signature, nonce and expiry and its balance commitments included, against the state the ops before it left. Under earlier rulesets the reference applied the inner ops and judged only the batch, so recorded batches are not reopened.
 - **Flat.** A `Batch` inside a `Batch` is rejected. Nesting would require a recursive guard everywhere a fraud scanner walks the history; the flat-only rule keeps the recursion at most one level deep.
 
 **Fraud-proof semantics.** Scanners that look for a credit on a payment_hash or `(txid, vout)` (DEP-06 §"Uncredited") recurse into Batch contents: a `Batch` containing an `InvoiceCredit` for the disputed payment counts the same as a bare `InvoiceCredit`. This preserves the fraud-proof invariant that the operator can't hide a credit inside a batch to defeat detection.
