@@ -209,6 +209,11 @@ The HTLC-bridge model requires the wallet to come online and reveal `r` within t
        digest = SHA256(tag || tag || data || member_ledger_hash)
 
    The wallet retains the invoice, cosignature, and co-signer pubkey; if a payer later proves payment (provides the preimage) and no `InvoiceCredit` appears, this evidence backs the fraud proof (DEP-06). When the operator's LN node receives payment, they append `InvoiceCredit` with the payment_hash, deposit_id, amount, invoice_id, and sequence_number.
+
+   **Keeping the invoice.** Since paid and uncredited convicts, the operator must not lose an invoice it issued:
+   - It decides the credit on its node's record *of the invoice* (LND `LookupInvoice`, CLN `listinvoices`), and only when at least the invoiced amount arrived. A node's list of payments is what the node itself paid on LND and CLN; an invoice paid from outside never appears there.
+   - It keeps the invoice, on disk, across restarts, until that record says it is settled (and the credit is on the ledger), or that it can no longer be paid: cancelled, or expired with no payment held for it. Its own clock alone, a node it cannot reach, or a status it cannot read never drops one.
+   - It credits a payment once (`InvoiceCredit` is refused for a `payment_hash` already credited), deciding and committing as one step so that two passes do not both find it uncredited.
 3. **Watchtower.** A future spec for a third-party agent that holds preimages and reveals them on agreed schedules, with its own slashable bond for failure-to-reveal. Out of scope here.
 
 Wallets SHOULD prefer the HTLC-bridge model when they can be online during receive windows. The deterrence path is for the LNURL-shaped operational reality, not for security-sensitive amounts.
