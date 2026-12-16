@@ -548,14 +548,24 @@ fork point; ruled 2026-12-16). Two or more updates signed by one disputant that 
 signed (its `DisputeEnter` or an update after it), are **siblings**. Every reader counts only the
 sibling with the lowest `content_hash` (bytes, ascending), and the counted chain continues only
 through it. A sibling that does not count is no update of the dispute: an arm that is not the
-counted sibling is no arm in any round and counts against no bound, no arm manifest names it (a
-manifest's `(armer, sequence)` names the counted sibling), and nothing chained onto it is on the
-counted chain. As for entries, this is a function of the set of updates held: a reader that later
+counted sibling is no arm in any round and counts against no bound when a spend is built, and
+nothing chained onto it is on the counted chain. As for entries, this is a function of the set of updates held: a reader that later
 receives a lower sibling recomputes from what it holds and keeps every sibling until the dispute
-ends. `DisputeEnter`s that fork from the ledger at one sequence are not siblings in this sense.
+ends. **A spend that exists is judged by its manifest, never by the lowest
+hash**, as it is never judged by "latest" (§Arm manifests). A sibling released after a spend was
+signed, with a lower hash than the one the spend used, must not stop a judge rebuilding it. Under
+this ruleset each manifest entry names its arm by `(armer key, sequence, content_hash)`. The Kind
+9112 `arms` entries carry the arm's `content_hash` as `hash`, and an entry without it names the
+counted sibling. An entry may name any sibling, and the existential judge accepts the manifest
+that rebuilds the spend. So the lowest hash decides what builders and cosigners build, and the
+manifest decides what judges accept. `DisputeEnter`s that fork from the ledger at one sequence are not siblings in this sense.
 Their `previous_hash` is an operator's update, and the canonical order above already decides
 between them. Signing two siblings is an `Equivocation` by the fork's author (DEP-06 §Proof Construction,
-"A fork author's equivocation"), provable on its own ledgers.
+"A fork author's equivocation"), provable on its own ledgers. **A node MUST sign at most one update per parent on a fork of its own.**
+The update must be durable (fsync'd, with the fork's record) before it is published, and a restart,
+a retry, a re-entry, or two tasks driving the same fork must find it and never sign another at that
+parent. Since an honest crash would otherwise be punishable, no implementation may declare this
+ruleset until it meets this.
 
 Under earlier rulesets nothing breaks the tie. Implementations read siblings in different ways
 (cl-deposits kept the first it received, deposits-rust the last in relay order), and both siblings

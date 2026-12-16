@@ -52,15 +52,23 @@ whose accused is that member, not the ledger's operator. DEP-02 forbids signing 
 sequence, and a member's fork is a chain it signs exactly as an operator signs its ledger. The
 `ledger_id` is the disputed ledger's, and
 
-    evidence_bytes = ascii_hex(parent_update) || ascii_hex(sibling_low) || ascii_hex(sibling_high)
+    evidence_bytes = ascii_hex(fork_chain) || ascii_hex(sibling_low) || ascii_hex(sibling_high)
 
-with the siblings ordered by `content_hash`, ascending, and all three in their DEP-02 encoding.
-A verifier requires that all three verify under the accused key with the ledger's `ledger_id`;
-that both siblings carry `parent_update`'s sequence plus one and its chain hash as
-`previous_hash`; that the accused is not the ledger's operator at `parent_update`'s sequence (so
-`parent_update` is on a member's fork, not the operator's chain, whose double signing is the
-operator's `Equivocation`); that neither sibling is a `DisputeEnter`; and that the two
-`content_hash`es differ. The proof is punitive. Like every proof against a member, it is
+`fork_chain` is the accused's updates from its `DisputeEnter` through the siblings' parent, in
+order, concatenated in their DEP-02 encoding. The siblings are ordered by `content_hash`,
+ascending, and are also in their DEP-02 encoding. A verifier requires all of the following:
+
+- every update verifies under the accused key, with the ledger's `ledger_id`;
+- `fork_chain` opens with a `DisputeEnter` and is hash-linked (each update's `previous_hash` is
+  the chain hash of the one before it);
+- both siblings carry the last update of `fork_chain` as `previous_hash` (its chain hash), at its
+  sequence plus one;
+- neither sibling is a `DisputeEnter`;
+- the two `content_hash`es differ.
+
+The parent is therefore on the member's own fork, at or after its entry. A member-signed update
+below its `DisputeEnter` (deposits-rust builds before 2026-12 re-signed a fork's base update with
+the member's key) never makes two updates siblings. The proof is punitive. Like every proof against a member, it is
 presented on the accused's own ledgers (DEP-05 §Slashing). Within the dispute it was signed in,
 it changes nothing by itself: the counted sibling still counts (DEP-03). A `DisputeEnter` of
 that dispute that carries it puts the author in `Accused(grounds)`, and under the strict lottery

@@ -126,10 +126,28 @@ the effective vault, as DEP-03 §Rotation ordering says.
 *What recording does.* A rotating `QuorumBegin` is validated when recorded exactly as under
 earlier rulesets (its quorum's size, the expiry bound, born expired, the collateral floor, its
 rungs as the ladder from the effective vault, the exits due, the dormancy bucket, any migration),
-at the effective quorum's cosignature requirement. Recording it changes only two things: the set of
-pending rotations, and the holds below. It promotes no staged member, and changes no active member,
-`quorum_expiry`, reserves or collateral amount, active ruleset or reference feerate, and debits no
-deposit.
+at the effective quorum's cosignature requirement. Recording it does three things: it adds it to the
+set of pending rotations, it places the holds below, and it consumes the staged set. The members it
+seats, each with the `QuorumAddMember` record (terms, commitment, declared rulesets) it was staged
+with, are taken into the pending rotation, and the staged set is emptied, as appending a
+`QuorumBegin` always empties it. It changes no active member, `quorum_expiry`, reserves or
+collateral amount, active ruleset or reference feerate, and debits no deposit.
+
+*The obligation limit while a rotation is pending* (a validity rule, as §Co-Signer Obligations 3
+is). A pending rotation's vault is sized when it is recorded, and can hold less than the effective
+vault: exits, spin-outs and migration leave it, and the operator may lower the reserves. Credits
+accepted while it is pending must still fit the moment it takes effect. So every update, the
+recording `QuorumBegin` included, must leave, for every pending rotation P,
+
+    obligations − paid(P) ≤ reserves_amount(P)
+
+besides `obligations ≤` the effective `reserves_amount`. Here `paid(P)` is the sum of P's
+`exit_outputs`, `dormancy_outputs` and `migration_manifest` amounts, and `reserves_amount(P)` is
+the amount P records. That amount is every rung's, since a higher rung's extra fee comes from the
+collateral (DEP-03 §Fee ladder), so the rung that pays least leaves the same reserves. An update
+that breaks this is non-conforming, as one that exceeds the effective reserves is, and every
+member refuses to cosign it. It binds only while P is pending. Once one rotation takes effect, the
+others are void and the ordinary limit is the effective one again.
 
 *Holds.* While a rotation is pending, what it pays is held, so that no operation can spend money
 it may still pay out:
@@ -158,10 +176,29 @@ dormancy outputs debit their deposits to zero, its migration manifest leaves the
 consumes its `DormancyNotice` (DEP-20 §8). Every other pending rotation spent the same vault, which
 the named rung has now spent, so it is **void**: its holds are released, the requests it named
 are pending again (and released at once if their `expires_at_height` is at or below this update's
-`block_height`), and its notice is outstanding again unless the named rotation consumed it. The
-staged set is left as it stands. A member removed after the rotation was recorded is still seated
-by it, since its key is in the vault script; an operator that does not want it seated supersedes
-the rotation first, or removes the member afterwards.
+`block_height`), and its notice is outstanding again unless the named rotation consumed it.
+
+*Who is seated, and what stays staged.* The active set becomes exactly the members the rotation
+took in when it was recorded, with the records they were staged with then. Nothing staged or
+removed since changes it: a member removed after recording is still seated, since its key is in
+the vault script. An operator that does not want it seated supersedes the rotation first, or
+removes the member afterwards. The staged set is emptied again. Any consents staged since recording
+were for a rotation of the vault this one has just spent, so the next rotation seats only members
+staged after this `RotationConfirm`, each by a fresh `QuorumAddMember` (DEP-11 §Rotating without a
+silent member). A member this rotation seated is therefore never also staged. It is re-staged, like
+every member, before the rotation after.
+
+*A rotation that confirms late.* A rung of a pending rotation can confirm after that rotation's
+own `quorum_expiry`, which was checked only against its recording `block_height` (born expired).
+It still takes effect: the chain has moved the coins, and the ledger follows the chain. The
+`RotationConfirm` is cosigned as above (an establishment operation, so its own threshold is the
+outgoing quorum's tier at its height). From the next update the ledger is under the new quorum and
+its expiry, already past, so it is straight into the expiry cascade (§Lifecycle): value-moving
+updates are uncosignable, establishment operations take the tier that the new `quorum_expiry` and
+the update's height give, the vault's own post-expiry tiers are open on chain, and a
+`quorum_expired` dispute grounded on the new `quorum_expiry` may be entered. Nothing is owed for the
+delay itself. An operator that wants to avoid this supersedes a pending rotation whose expiry is
+near (above), with a fresh quorum.
 
 A `RotationConfirm` is an establishment operation (§Lifecycle), cosigned by the effective quorum,
 the one it replaces, at that quorum's establishment threshold for the tier at its `block_height`,
@@ -253,7 +290,8 @@ vault, so it takes effect when recorded. The rotation it then begins at once to 
 due at custody is a rotating `QuorumBegin` like any other, and is pending until its rung confirms.
 
 Vectors (with the implementation): `rotation_effect.json` (the state after recording, after a
-`RotationConfirm`, after supersession, and under `yield-evidence-v9` for contrast);
+`RotationConfirm`, after supersession, a credit refused by a pending rotation's obligation limit,
+the staged set, a late confirmation past the new expiry, and under `yield-evidence-v9` for contrast);
 `rotation_confirm_cosign.json` (the cosign checks).
 
 ### Removing Members

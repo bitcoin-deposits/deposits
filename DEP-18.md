@@ -164,6 +164,16 @@ frozen:
    also leave the double armer out of the eligibility cut by itself (`ADVERSARIAL.md` option b).
    The ruling's "everyone counts the lowest" reads as (a).
 
+**Open, needs a ruling: sibling churn before a spend.** "Lowest hash counts" does not converge
+against an armer that holds back siblings. It can sign many arms at one fork sequence, all with
+header heights inside the arm window (a fork update's height is its author's choice, never
+cosigned), and release them in falling hash order, each one just as the voters gather signatures.
+Each release changes the counted arm, so voters rebuild different spends again, and the arm window
+and the four-arm bound do not stop it: the siblings share one sequence and are backdated into the
+window. After a spend confirms, the manifest rule (DEP-03 §"Siblings on a fork") keeps it judgeable.
+The options and their analysis are in cl-deposits `docs/ADVERSARIAL.md` (Re-arm rounds, arm
+equivocation). Nothing here chooses one.
+
 Vectors, each added with its rule: `operation_preimage_v2.json` (rule 1); `fork_siblings.json`
 (rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3); the `claim_witness`
 cases of `yield_evidence.json` (rule 4). The registry vector `ruleset_rules.txt` and the
