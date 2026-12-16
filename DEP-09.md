@@ -90,7 +90,14 @@ A pending transfer occupies `locked_balance` on the source deposit until resolve
 
 ## Transfer Timeout Limits
 
-The `timeout_height` must not be more than `max_transfer_timeout_blocks` beyond the current `block_height`. This prevents an attacker from locking funds with an unreasonably distant timeout, effectively freezing the sender's balance. `max_transfer_timeout_blocks` is a per-quorum parameter recorded in `QuorumAddMember` (default: 1008 blocks, ~1 week). The operator rejects `TransferLock` requests that exceed this limit.
+The `timeout_height` must not be more than `max_transfer_timeout_blocks` beyond the `block_height` of the update that carries the lock. This prevents an attacker from locking funds with an unreasonably distant timeout, effectively freezing the sender's balance.
+
+- **The cap.** `max_transfer_timeout_blocks` is declared per member in `QuorumAddMember`. The quorum's cap is the least value any seated member declared, or 1008 blocks (~1 week) when none declared one.
+- **What it covers.** Every lock that names a timeout: a `TransferLock`, and an `InvoiceLock` that carries `timeout_height`. In a `Batch`, each of them.
+- **Who applies it.** The operator rejects a request for a lock past the cap and does not build the update. A member asked to cosign such an update refuses. Both measure from the update's `block_height` (whose freshness a cosigner checks separately, DEP-02), so every member reaches the same answer whatever its own tip.
+- **Not conformance.** It is grounds to refuse, never to convict: a lock past the cap that a majority cosigned anyway stands, and fails at its `timeout_height` like any other.
+
+Test vector: [`vectors/lock_timeout_cap.json`](vectors/lock_timeout_cap.json).
 
 ## Related DEPs
 

@@ -190,12 +190,21 @@ Two distinct trust regimes, depending on which Lightning path a deposit uses:
 
 ## Obligation Limits
 
-Creating offers and (legacy-path) invoices increases the ledger's potential obligations. The operator must not create offers or invoices that would push total obligations above the least of:
+Creating offers and (legacy-path) invoices increases the ledger's potential obligations: each is a promise to credit. Once it is paid the credit is owed (DEP-06, uncredited payments), and a credit that takes obligations above reserves is invalid (DEP-05 §Obligation Limits). An operator caught between the two has no honest move, so the room is checked when the promise is made, never after the payer has paid.
 
-1. The reserves amount (from LedgerOpen/QuorumBegin)
-2. The collateral amount declared on LedgerOpen/QuorumBegin (`collateral_amount`)
+The operator MUST NOT create an offer or an invoice for `amount` unless
 
-See DEP-05 for details.
+    obligations + promised + amount ≤ reserves
+
+where `obligations` is the sum of every deposit's `balance`, `reserves` is the reserves amount (from LedgerOpen/QuorumBegin), and `promised` is everything the ledger may still have to credit:
+
+- every invoice it issued that is neither credited nor expired, at its amount;
+- every funding offer that is neither completed, cancelled nor past its deadline, at its `max_amount_sats` (at the amount received once its funding is seen);
+- the `accepted_total_msats` of an outstanding `DormancyAccept` (DEP-20 §8.3).
+
+A ledger that declared no reserves promises nothing. Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
+
+Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (`promises`).
 
 **HTLC-bridge receive creates no new obligations.** A bridge receive moves existing ledger balance from the bridge's deposit to the wallet's — total deposits are unchanged, so the reserves invariant is untouched by bridge volume. New value enters the ledger only through `OnchainCredit` and the legacy `InvoiceCredit` path. A bridge replenishes its on-ledger balance the same way couriers manage liquidity: on-chain funding, buying balance from other deposits, or running flow in both directions and letting pay-side inflows offset receive-side outflows.
 
