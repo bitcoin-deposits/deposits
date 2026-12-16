@@ -385,14 +385,46 @@ Losers append `DisputeYield` to their forks, transitioning them to Tombstoned st
 
 The order is fixed, and is what keeps a vault that does not exist off the ledger:
 
-1. It gathers consents (`QuorumAddMember`, DEP-05) for a quorum of valid size: from the members of the quorum the dispute ended, and from others when too few of them answer. It never seats itself or an operator the ledger was taken from.
-2. It spends output 0 of its claim, whole but for the fee, into the new quorum's vault (DEP-03), keeping what it needs to repeat or replace that transaction across a restart. One claim funds one vault.
+1. It gathers consents (`QuorumAddMember`, DEP-05) for a quorum of valid size, under "Whom it seats" below. It never seats itself or an operator the ledger was taken from. A consent counts while its `membership_until` is more than 432 blocks past the tip.
+2. It spends output 0 of its claim, whole but for the fee, into the new quorum's vault (DEP-03), keeping what it needs to repeat or replace that transaction across a restart. One claim funds one vault. It checks before it spends that the vault can be recorded ("What the vault holds").
 3. Once the vault has the confirmations cosigners require, it records the `QuorumBegin` naming it, cosigned by the members it seats. It MUST NOT record one for a vault that is unfunded or unconfirmed. This `QuorumBegin` has no vault to rotate, so it carries no rungs and settles no exits (DEP-20 §3), and reserves and collateral keep the ledger's proportion, with reserves at least its obligations and collateral at least the floor.
 4. Exits due when it took custody are paid by its next rotation, which it begins at once (DEP-20 §3).
 
+*Whom it seats.* The vault will hold every depositor's funds, and an operator from outside the old quorum is a stranger: a key and an advertisement cost nothing.
+
+- Former members first, those of the quorum the dispute ended. Three or more that consent seat a quorum by themselves, of the largest valid size.
+- With one or two, outsiders fill exactly the seats missing to the smallest valid quorum (3), never more.
+- Outsiders alone MUST NOT reach the new vault's tier-0 threshold. With no former member consenting they would, so the winner seats nobody, logs why and tries again.
+- An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. The default is a third of the claim output.
+- The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose.
+
+(What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
+
+*What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less the ledger's obligations, and no less than the floor the staged members ask (DEP-05); the rest is reserves. A vault that cannot hold both the obligations and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own: the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
+
+*What its members check.* Beside DEP-05's checks of any `QuorumBegin` with no vault to rotate, a member asked to cosign an acquirer's first one MUST refuse unless:
+
+- the vault is output 0 of a transaction whose input 0 is output 0 of the `claim_txid` of the ledger's latest `DisputeAcquire`, or output 0 of a transaction whose input 0 is, and so on back through at most 8 transactions;
+- it holds at least the claim output less, for each of those transactions, the fee one spend may take;
+- `amount` is at least the ledger's obligations; and
+- every update since that `DisputeAcquire` is a `QuorumAddMember`, a `QuorumRemoveMember` or a `QuorumJoin`. Nobody cosigns there, so anything else was moved by the custodian alone, and a member that cosigned the `QuorumBegin` would be accepting it.
+
+The last is a member's refusal and not a rule of validity: a replica that replays such a chain accepts it.
+
+*A vault whose quorum lapses first.* When the `quorum_expiry` a vault was built for passes before its `QuorumBegin` is recorded, that `QuorumBegin` can no longer be (it would be born expired, DEP-05). If the spend never confirmed, the winner replaces it with one into the vault of a quorum it seats afresh. If it did, the winner seats a fresh quorum and moves the vault into that quorum's, through the open tier of the lapsed one that takes the fewest signatures. It asks the lapsed vault's members for theirs with an `acquisition_sign` request (Kind 20101, the ledger's id as `l`):
+
+| Parameter | |
+|---|---|
+| `unsigned_tx` | the spend, hex |
+| `tier_index` | the tier of the lapsed vault it goes through |
+| `ledger_sequence` | the winner's tip; a member behind it catches up first |
+| `vault`, `next_vault` | `{members, quorum_expiry, ledger_hash, protocol_version}` of each: the 33-byte keys in hex, the hash in hex |
+
+A member answers `{signer, signature}`: its 33-byte key and its BIP-340 signature of input 0's tapscript sighash (SIGHASH_DEFAULT), in hex. It MUST refuse unless the ledger's latest acquire has no `QuorumBegin` after it; only the operations above follow that acquire; it is itself a member of `vault`; input 0 spends output 0 paying the script it builds for `vault`, which descends from the claim as above; that vault's `quorum_expiry` is not above the tip; `nLockTime` is the tier's and not above the tip; output 0 pays the script it builds for `next_vault`, whose members are exactly the ones staged and whose `quorum_expiry` is above the tip and within their commitments; and output 0 holds at least the vault less one fee, and at least the least vault that can be recorded. The sender is not checked: the ledger and the chain fix the transaction, whoever asks.
+
 It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` the ledger takes only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
 
-From the acquire the deposed operator's quorum cosigns nothing, and members it had staged are no longer staged, from the fork's `DisputeEnter`. The members the custodian stages cosign its `QuorumBegin`, as they do a ledger's first. The quorum the dispute ended keeps one power until then: its members may dispute the custodian. Vector: `acquisition_quorum.json`.
+From the acquire the deposed operator's quorum cosigns nothing, and members it had staged are no longer staged, from the fork's `DisputeEnter`. The members the custodian stages cosign its `QuorumBegin`, as they do a ledger's first. The quorum the dispute ended keeps one power until then: its members may dispute the custodian. Vector: `acquisition_quorum.json` (`cases`; `seats`, `outsider_collateral`, `amounts`, `descent`, `values` and `before_quorum` pin the rules above).
 
 From that `QuorumBegin` the custodian is the operator in every rule that names the ledger's operator: the vault's script, the accused of a later dispute, and the voters of its confiscation read the custodian in force when the vault's quorum began, not the key `LedgerOpen` names. Between its acquire and that `QuorumBegin` the ledger has no quorum-gated vault, so a dispute of the custodian then has nothing to confiscate and no voters. A later dispute is the disputes forking off the chain at or past the latest acquire that moved custody: the winner's own `DisputeEnter`, arm and grounds from the dispute it won are the ledger's history, not part of it. Evidence about an earlier operator is still judged against that operator: a vault's spend, against the custodian whose `QuorumBegin` created the vault, whatever custody changes have followed. Vector: `second_dispute.json`.
 

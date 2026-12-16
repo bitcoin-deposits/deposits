@@ -21,7 +21,7 @@ The `QuorumJoin` goes on a ledger of the member's own that can take one. When th
 
 `QuorumAddMember` **stages** the member: they are appended to a pending list (`next_quorum_members` in the state model) and gain no voting power yet. A subsequent `QuorumBegin` promotes all staged members to active in a single atomic step (see below). This lets an operator add several members across separate ledger updates and activate them together.
 
-To serve as a quorum member, an operator must have at least `min_member_collateral` collateral at stake on their own ledger(s). This ensures quorum members have skin in the game — misbehavior as a quorum member (e.g., co-signing a non-conforming update) can result in slashing on their own ledger.
+To serve as a quorum member, an operator must have at least `min_member_collateral` collateral at stake on their own ledger(s). This ensures quorum members have skin in the game — misbehavior as a quorum member (e.g., co-signing a non-conforming update) can result in slashing on their own ledger. The value is the operator's, read from the chain and not from an advertisement; where this specification requires it (an acquirer seating an operator from outside the old quorum, [dep-06](DEP-06.md) §Phase 4) its default is a third of what the vault will hold.
 
 ### Member Terms
 
@@ -67,6 +67,8 @@ These fields are per-member, not reduced to a quorum-wide minimum — different 
 After `QuorumBegin`, every subsequent update MUST carry the cosignature threshold specified in §Lifecycle for the operation's class at the update's `block_height`. Within the active period (before `quorum_expiry`) the threshold is strict majority (`floor(n/2) + 1`) for every operation; past `quorum_expiry` it cascades through the lifecycle tiers and applies only to establishment operations (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`). The strict-majority rule prevents the operator from maintaining parallel chains within the active period — a majority of cosigners will have seen and validated the canonical chain before signing any new update. `QuorumBegin` also records the `quorum_expiry` (shortest membership duration), `collateral_amount_msats`, and (since 2026-05) a parallel `quorum_member_ledger_ids` array pairing each member's pubkey with their own ledger_id (sourced from the corresponding `QuorumAddMember.member_ledger_id`). The pairing lets fraud-proof verifiers and other consumers tie a cosigner's `member_ledger_hash` (carried in the cosignatures field) back to a specific on-chain ledger without re-walking the operator's `QuorumAddMember` history. Older `QuorumBegin` events omit the array; decoders that need the mapping for those fall back to deriving it from the operator's prior `QuorumAddMember` operations.
 
 **The first `QuorumBegin` (applied from `PreQuorum`) itself MUST carry cosignatures from `floor(n/2) + 1` of the staged set** (n = `len(next_quorum_members)` at apply time). Without this rule the operator could unilaterally transition the ledger to Active with a fabricated member list or a reserves outpoint that doesn't exist on-chain — there is no active quorum yet to refuse a bad update, and post-transition the operator is trusted only because the active quorum attested the rotation. Validators MUST reject a first `QuorumBegin` that lacks this majority, and cosigners MUST verify the reserves UTXO exists, is unspent, pays the script of the `reserves_id` the `QuorumBegin` names, carries the declared value, and has a network-dependent minimum number of confirmations before signing (see DEP-03 §QuorumBegin for thresholds). The operator cannot issue a `QuorumBegin` against an empty staged set — it must have first issued one or more `QuorumAddMember` operations.
+
+**The vault is the declared quorum's.** For every `QuorumBegin`, rotating or not, a cosigner MUST build the vault script itself, from the ledger's current operator (the custodian after a custody change), the `QuorumBegin`'s `quorum_members`, `quorum_expiry`, `ledger_hash` and `protocol_version` (DEP-03), and refuse unless `reserves_id` is that script's address. An address says nothing about who can spend it: one that is the operator's own key passes every check of existence and value. A member MUST refuse to sign the rungs of a rotation (DEP-03 §Rotation ordering) on the same ground. What a cosigner's chain view cannot tell it (a transaction it does not know, an output's script) refuses for now, with a retryable reason; it never skips the check. These are checks made when asked to sign. A replica replaying a recorded chain does not repeat them.
 
 **Size policy.** Validators reject any `QuorumBegin` whose `Q` (cosigner count, operator not counted) is not in `VALID_QUORUM_SIZES = {3, 5, 7}` — odd-only so thresholds have a clean majority, ≥3 for redundancy, ≤`MAX_QUORUM_SIZE_POLICY = 7`. This is a policy cap, not a protocol cap — the dispute lottery (see DEP-03 §Custody Lottery) supports up to N=15 disputants, but until production reliability data justifies going higher we limit `Q` to 7 (every cosigner can dispute the operator's custody). Lifting the cap or extending the allowed set is a one-line constant change with no script or wire-format implications.
 
@@ -330,6 +332,9 @@ waiting is still valid for that `cosign_data`.
   of the same update (identical `cosign_data`) starts from those, and asks the members only for the
   rest. Once the operator signs a different update at that sequence, the kept cosignatures are dead.
   It never attaches them to other bytes, and it may drop them.
+- **Only the quorum's.** An operator MUST ignore a cosignature by a key outside the set the update is
+  judged against (the active quorum, or the staged members for a first `QuorumBegin`), valid or not:
+  anyone can answer a request on the relays, and an update carrying such a signature is refused.
 - **`cosign_response_seconds`** (advisory, default 30): the time a member has to answer a cosign
   request, and so the least an operator waits before calling a round short. A member SHOULD answer
   within it, and SHOULD answer cosign requests ahead of other relay traffic. Wall-clock time is not on
@@ -346,7 +351,9 @@ against a 10 s deadline. Each retry is a new request, which arrives as late as t
   for that ledger. Otherwise it answers from its replica as it stands (a refusal, if it is behind),
   and leaves a wider gap to its ordinary resync. It MUST NOT wait for its own chain tip to reach the
   request's `block_height` when that height is more than 6 blocks above it (DEP-02 §Co-signing). Vector:
-  `catchup_gate.json`.
+  `catchup_gate.json`. The same holds for a consent request (§Consent): anyone can name any ledger
+  in one, so a member reads the relays for a ledger on that account at most once in 10 s, and
+  otherwise answers that the request may be retried.
 
 Without that bound every request ahead of a member was a relay fetch on the member's one cosign lane,
 whoever sent it (red team, 2026-12: deposits-rust fetched on every such request, and cl-deposits
