@@ -138,6 +138,32 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
 
 Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
 
+### What a signature covers
+
+A verdict rests only on what the accused signed. An operator's signature (DEP-02 §Operator) covers
+the update's content and the bytes of its cosignatures, but not the `member_ledger_hash` or the
+pubkey beside each, though `content_hash` and `chain_hash` cover the `member_ledger_hash`. So anyone
+can alter those fields in a copy of an honest update, and the operator's signature still verifies on
+the copy. A verifier, and a node judging what it receives, therefore holds to the following.
+
+- **Two updates are an `Equivocation` only when their operator digests differ.** Two with one digest
+  are one statement, whatever their `content_hash`es say. Signing the same operation again over other
+  cosignatures is a second statement, as before.
+- A cosignature is its cosigner's only if it verifies, over the `member_ledger_hash` it carries and
+  under the pubkey it carries. One that does not verify accuses nobody: not the cosigner it names,
+  not the operator (it is no violation of the update it is on), and nobody in `Accused(grounds)`
+  (DEP-03). The same holds for a hash it declares: a `StaleCosignature` requires the cosignature
+  carrying the declared hash to verify under the key that signed the member's own update of that hash,
+  and a causal link (§Embedding) requires the cosignature carrying its `member_ledger_hash` to verify.
+- A transaction's witness is not covered by its txid. A key signed a spend only if its signature in
+  the witness verifies over the script-path sighash with the prevouts the proof carries; 64 bytes in
+  its slot do not say so.
+- An update whose `previous_hash` names nothing in the verifier's history is no fault (§Fraud Proof
+  Types, 5). An honest child of an update the verifier holds only an altered copy of is such a one.
+
+Vectors: `equivocation_detect.json` (copies with a hash and with a pubkey altered, a genuine cosigned
+pair), and `lottery_accused.txt` (DEP-03: a cosigner renamed, a witness slot filled by another).
+
 ### The cosigner
 
 An uncredited payment is the one fault whose evidence the accused did not sign. The offer (type 1) or
