@@ -356,7 +356,8 @@ over different cuts of the arms (any subset counted as of the confiscation's blo
 preimage published before one confirms lets a proposer choose the cut that makes it win. It SHOULD
 wait a few confirmations (deposits-rust and cl-deposits wait 3) so a reorg cannot swap in a competing
 cut either; the deadline leaves room for that (signet soak, 2026-11-08: four confiscations revealed
-from the mempool never confirmed).
+from the mempool never confirmed). Another participant's reveal, or a
+request from anyone, is no reason to publish one's own sooner.
 
 #### Phase 4: Claim and Settlement (DisputeAcquire)
 

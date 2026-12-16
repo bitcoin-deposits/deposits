@@ -23,6 +23,11 @@ address text (ASCII). The request is `cosign_offer` with `offer_id`, `deposit_id
 uncredited-payment evidence carries the descriptor and verifiers check it hashes to the bound
 `deposit_id`.
 
+A member MUST sign an offer, and likewise an invoice (`cosign_invoice`), only for the ledger's current
+operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. Its signature
+proves a debt of the operator's: given to anyone who asks, it lets a stranger name an address or a
+payment hash of its own and accuse an honest operator of not crediting it.
+
 **Completion.** A wallet (or anyone) names the payment with `complete_offer` (`offer_id`, `txid`,
 `vout`). The operator MUST credit it if output `vout` of `txid` pays the offer's `funding_address`
 and confirms at a height ≤ `deadline_block`, and need not credit it otherwise. The credit is an
