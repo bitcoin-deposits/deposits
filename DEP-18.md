@@ -99,7 +99,7 @@ move. Each rule has its own flag in both implementations (cl-deposits `ruleset-r
 | # | rule | specified in | judged under | flag (cl / Rust) |
 |---|---|---|---|---|
 | 1 | **a depositor's signature names the ledger**: the operation preimage is version `0x02`, carrying `ledger_id` | [dep-17](DEP-17.md) §the ledger-bound preimage | the ledger's active ruleset before the carrying update | `:ledger-bound-signatures` / `ruleset_ledger_bound_signatures` |
-| 2 | **siblings on a fork count by lowest `content_hash`, and signing two is an `Equivocation`** by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
+| 2 | **an armer that signs two conflicting arms is excluded from that dispute's lottery**; other siblings on a fork count by lowest `content_hash`; signing two siblings is an `Equivocation` by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
 | 3 | **a rotation takes effect only once a rung of it confirms**: vault, quorum, expiry, ruleset and settlement wait for the `RotationConfirm` (disc 48); until then the effective ones stay in force | [dep-05](DEP-05.md) §When a rotation takes effect; [dep-02](DEP-02.md) disc 48, TLVs 376–382; [dep-03](DEP-03.md) §Fee ladder, §Rotation ordering; [dep-20](DEP-20.md) §3 | the ledger's active ruleset before the rotating `QuorumBegin` | `:confirmed-rotation` / `ruleset_confirmed_rotation` |
 | 4 | **a yield's `lost_to` is judged by the claim's own witness**, as an acquire's author is | [dep-06](DEP-06.md) "What a yield must say", reason 1 | the ruleset at the dispute's fork point | `:yield-claim-witness` / `ruleset_yield_claim_witness` |
 
@@ -157,22 +157,21 @@ frozen:
 8. *The reach of rule 2*. (a) **Every pair of siblings on a fork, except `DisputeEnter`s that fork
    from the ledger (recommended)**: two yields, or two acquires, at one fork sequence are the same
    ambiguity as two arms; (b) arms only, as the ruling's example.
-9. *What signing two arms costs inside the dispute* (rule 2). (a) **Nothing beyond the
-   `Equivocation` proof (recommended)**: the counted sibling still counts, the proof is presented
-   on the author's own ledgers, and a `DisputeEnter` that carries it puts the author in
-   `Accused(grounds)`, which under the strict lottery already leaves it out of the lottery; (b)
-   also leave the double armer out of the eligibility cut by itself (`ADVERSARIAL.md` option b).
-   The ruling's "everyone counts the lowest" reads as (a).
+9. *What signing two arms costs inside the dispute* (rule 2). **Ruled 2026-12-16: the armer is
+   excluded from that dispute's lottery**, in every round, by every builder and voter that holds the
+   two arms (DEP-03 "Conflicting arms"). "The lowest hash counts" for arms, the draft before this
+   ruling, did not converge against an armer that releases siblings in falling hash order. A spend
+   that already exists is still judged by its manifest.
 
-**Open, needs a ruling: sibling churn before a spend.** "Lowest hash counts" does not converge
-against an armer that holds back siblings. It can sign many arms at one fork sequence, all with
-header heights inside the arm window (a fork update's height is its author's choice, never
-cosigned), and release them in falling hash order, each one just as the voters gather signatures.
-Each release changes the counted arm, so voters rebuild different spends again, and the arm window
-and the four-arm bound do not stop it: the siblings share one sequence and are backdated into the
-window. After a spend confirms, the manifest rule (DEP-03 §"Siblings on a fork") keeps it judgeable.
-The options and their analysis are in cl-deposits `docs/ADVERSARIAL.md` (Re-arm rounds, arm
-equivocation). Nothing here chooses one.
+**Open, needs a ruling: re-entry churn.** Rule 2 closes churn on one fork. Two arms behind two different
+`DisputeEnter`s do not conflict, because an honest member may enter a dispute again. An armer can
+therefore still sign several entries of one dispute in advance, at one sequence or at rising ones, each
+followed by its own arm, and release the next (a lower hash at the same sequence, or a higher
+sequence) at each attempt. Each release changes its counted entry, and so its arm. Entries need only a
+`last_valid_sequence` between Q and the operator's tip, and the four-arm bound does not see the arms of
+a superseded fork. This is open under every ruleset, and rule 2 neither causes nor cures it. The
+recommendation is a bound that only grows: an armer known to have signed more than four arms on all of
+its entries of one dispute together is excluded from it, as for conflicting arms.
 
 Vectors, each added with its rule: `operation_preimage_v2.json` (rule 1); `fork_siblings.json`
 (rule 2); `rotation_effect.json` and `rotation_confirm_cosign.json` (rule 3). The `claim_witness`

@@ -44,36 +44,39 @@ The list above is descriptive; `proof_type_byte` is the wire discriminant:
 | 5 | `NonConformingUpdate` (list 5) | | 10 | `UnauthorizedVaultSpend` (list 7) |
 | | | | 11 | `UnhonouredObligation` (§Confiscation obligations) |
 
-**A fork author's equivocation** (`confirmed-vault-v10`, DEP-18; judged under the ruleset at the
-dispute's fork point; ruled 2026-12-16). Two different updates signed by one member that are
-siblings on its fork (DEP-03 §"Siblings on a fork": one `previous_hash`, the chain hash of an
-update the same member signed on the fork, and neither a `DisputeEnter`) are an `Equivocation`
-whose accused is that member, not the ledger's operator. DEP-02 forbids signing twice at one
-sequence, and a member's fork is a chain it signs exactly as an operator signs its ledger. The
-`ledger_id` is the disputed ledger's, and
+**A fork author's equivocation** (`confirmed-vault-v10`, DEP-18; judged under the ruleset at the fork
+point its entry names; ruled 2026-12-16). Two siblings on a member's fork (DEP-03 §"Siblings on a
+fork") are an `Equivocation` whose accused is that member, not the disputed ledger's operator. DEP-02
+forbids signing twice at one sequence, and a member's fork is a chain it signs exactly as an operator
+signs its ledger. The evidence is the JSON variant `ForkEquivocation` (`fork_chain`, `sibling_low`,
+`sibling_high`, each hex), and
 
     evidence_bytes = ascii_hex(fork_chain) || ascii_hex(sibling_low) || ascii_hex(sibling_high)
 
-`fork_chain` is the accused's updates from its `DisputeEnter` through the siblings' parent, in
-order, concatenated in their DEP-02 encoding. The siblings are ordered by `content_hash`,
-ascending, and are also in their DEP-02 encoding. A verifier requires all of the following:
+`fork_chain` is the accused's updates from its `DisputeEnter` through the siblings' parent, in order,
+each as a 4-byte little-endian length and its DEP-02 encoding. The siblings are in their DEP-02
+encoding, the lower operator digest first. As for `NonConformingCosignature`, the proof's `ledger_id`
+is the ledger the accused is slashed on (one it operates, DEP-05 §Slashing), and the disputed ledger
+is the one the updates name. A verifier requires all of the following:
 
-- every update verifies under the accused key, with the ledger's `ledger_id`;
-- `fork_chain` opens with a `DisputeEnter` and is hash-linked (each update's `previous_hash` is
-  the chain hash of the one before it);
-- both siblings carry the last update of `fork_chain` as `previous_hash` (its chain hash), at its
-  sequence plus one;
-- neither sibling is a `DisputeEnter`;
-- the two `content_hash`es differ.
+- `fork_chain` is not empty, and every update in it and both siblings name one `ledger_id` and verify
+  under the accused key;
+- `fork_chain` opens with a `DisputeEnter` whose `previous_hash` is the chain hash of the disputed
+  ledger's update at its `last_valid_sequence`, where this ruleset is in force, and is hash-linked:
+  each update's `previous_hash` is the chain hash of the one before it, at the next sequence;
+- both siblings carry the chain hash of the last update of `fork_chain` as `previous_hash`, at the
+  next sequence;
+- the siblings' operator digests differ (§What a signature covers: two copies of one statement are no
+  equivocation, whatever their `content_hash`es say).
 
-The parent is therefore on the member's own fork, at or after its entry. A member-signed update
-below its `DisputeEnter` (deposits-rust builds before 2026-12 re-signed a fork's base update with
-the member's key) never makes two updates siblings. The proof is punitive. Like every proof against a member, it is
-presented on the accused's own ledgers (DEP-05 §Slashing). Within the dispute it was signed in,
-it changes nothing by itself: the counted sibling still counts (DEP-03). A `DisputeEnter` of
-that dispute that carries it puts the author in `Accused(grounds)`, and under the strict lottery
-that leaves it out of the lottery (DEP-03 §The accused never win). Under an earlier ruleset two
-siblings on a fork prove nothing.
+A verifier that does not hold the disputed ledger's history up to that fork point has no verdict yet
+(§Verification, "Judging a proof"). Since the parent is the member's own update, at or after its
+entry, a member-signed update below its `DisputeEnter` (deposits-rust builds before 2026-12 re-signed
+a fork's base update with the member's key) never makes a sibling, nor do two `DisputeEnter`s that
+fork from the ledger. For two conflicting arms that each follow a different sibling, the siblings to
+show are the first updates at which their chains part. The proof is punitive and needs no embedding.
+Under an earlier ruleset two siblings on a fork prove nothing. In the dispute it was signed in the
+proof changes nothing: there the two arms themselves exclude their armer (DEP-03 "Conflicting arms").
 
 For `DisputeDereliction` (DEP-19 §6), `accused_pubkey` is the derelict member, `ledger_id` the
 ledger it is slashed on (one it operates), and
