@@ -202,7 +202,7 @@ where `obligations` is the sum of every deposit's `balance`, `reserves` is the r
 - every funding offer that is neither completed, cancelled nor past its deadline, at its `max_amount_sats` (at the amount received once its funding is seen);
 - the `accepted_total_msats` of an outstanding `DormancyAccept` (DEP-20 §8.3).
 
-A ledger that declared no reserves promises nothing. Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
+Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
 
 Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (`promises`).
 

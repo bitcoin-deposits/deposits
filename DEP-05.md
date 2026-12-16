@@ -135,11 +135,11 @@ The rule is judged on the state an operation leaves, at three points:
 - **A QuorumBegin.** It sets the reserves; its `amount` must be at least the obligations it leaves (after its exits, spin-outs and migration are debited).
 - **A promise.** An operator does not make a funding offer or an invoice it could not credit (DEP-10 §Obligation Limits).
 
-No ledger is exempt: one that declared no reserves can owe nothing, so no credit on it is valid.
+A ledger that has begun a quorum is always held to the rule, whatever reserves it declared: one whose QuorumBegin declared none can owe nothing. Whether the rule binds a ledger *before* its first QuorumBegin that declared no reserves at LedgerOpen is **not yet decided** (such a ledger has no vault, no bond and no cosigner; cl-deposits does not hold it to the rule, the reference's conformance check does).
 
 A credit or a QuorumBegin that breaks the rule is refused by every cosigner and, once committed, is a `NonConformingUpdate` (DEP-06). A `TransferComplete` is judged the same way on the state it leaves; it raises nothing, so it is refused only on a ledger that is already over. No other operation is judged by this rule: the rest move value inside the ledger or take it out and never raise obligations. A `MigrationCredit` is not judged by it either: its accept reserved the room when it was cosigned, the credit is owed (DEP-20 §8.3 *Proof*), and the migration output it records backs it until the next rotation splices it into the vault.
 
-Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (credits and QuorumBegins at and one msat past the edge, in and out of a `Batch`, on a ledger with no reserves; and what an operator may promise).
+Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (credits and QuorumBegins at and one msat past the edge, in and out of a `Batch`; and what an operator may promise).
 
 ### Balance Accounting Model
 
