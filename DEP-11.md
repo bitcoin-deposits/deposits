@@ -24,7 +24,7 @@ When a `TransferLock` is appended with a `timeout_height`, the operator must app
 ### Transfer and Exit-Request Processing
 On-chain withdrawal is not an obligation (DEP-20 §1); the obligations here are ledger-internal requests and `ExitRequest` acceptance. When a wallet's signed request is not processed by the operator, the wallet may escalate through certified delivery (see DEP-12). A quorum member embeds the request hash in their own ledger via `DeliveryEmbed`. The `service_response_blocks` clock starts at the embed's `block_height`. If the operator's ledger advances past the deadline without a corresponding operation, the combination constitutes a censorship proof.
 
-`service_response_blocks` is a per-quorum parameter recorded in `QuorumAddMember`. The strictest value across all members applies.
+`service_response_blocks` is a per-quorum parameter recorded in `QuorumAddMember`. Which member's value governs is DEP-05 §Member Terms' rule. The same clock bounds a lottery winner's rotation into a new quorum (DEP-06 §Phase 4, "The acquirer's rotation").
 
 Without this obligation, an operator could hold deposits hostage — refusing to process withdrawals without it being non-conforming. This is the provable service-level guarantee.
 

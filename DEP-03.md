@@ -187,6 +187,9 @@ at 2 sat/vB.
 
 ### Rotation ordering
 
+(A lottery winner's first `QuorumBegin` rotates no vault; its order is the reverse, on chain first:
+DEP-06 §Phase 4, "The acquirer's rotation".)
+
 A rotation is recorded before anyone signs it, so every signature on a spend of the vault is given
 for a `QuorumBegin` that already names it:
 

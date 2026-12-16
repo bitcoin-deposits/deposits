@@ -377,9 +377,24 @@ The winner then:
 
 1. Broadcasts the claim TX
 2. Appends `DisputeAcquire` to their fork carrying `claim_txid` (the claim TX's hash), `new_custodian`, and `new_reserves_address`
-3. Establishes a new quorum on the ledger and begins co-signing updates as the new operator
+3. Rotates the claimed output into a new quorum's vault, by the deadline below, and serves the ledger as its new operator
 
 Losers append `DisputeYield` to their forks, transitioning them to Tombstoned state. Only the winner's fork continues as the canonical ledger.
+
+**The acquirer's rotation** (ruled 2026-12-16). Until it rotates, the winner holds the reserves alone, under one key, on a ledger with no quorum. So a custodian MUST record the `QuorumBegin` that moves its claim output into a new quorum's vault within `service_response_blocks` of its `DisputeAcquire`: at a `block_height` no later than the acquire's plus the value governing at the acquire ([dep-05](DEP-05.md), the clock the confiscation residue already runs on). The duty does not lapse with the deadline, and does not depend on the inherited `quorum_expiry`, however long past. No proof or dispute ground yet covers a custodian that misses it.
+
+The order is fixed, and is what keeps a vault that does not exist off the ledger:
+
+1. It gathers consents (`QuorumAddMember`, DEP-05) for a quorum of valid size: from the members of the quorum the dispute ended, and from others when too few of them answer. It never seats itself or an operator the ledger was taken from.
+2. It spends output 0 of its claim, whole but for the fee, into the new quorum's vault (DEP-03), keeping what it needs to repeat or replace that transaction across a restart. One claim funds one vault.
+3. Once the vault has the confirmations cosigners require, it records the `QuorumBegin` naming it, cosigned by the members it seats. It MUST NOT record one for a vault that is unfunded or unconfirmed. This `QuorumBegin` has no vault to rotate, so it carries no rungs and settles no exits (DEP-20 §3), and reserves and collateral keep the ledger's proportion, with reserves at least its obligations and collateral at least the floor.
+4. Exits due when it took custody are paid by its next rotation, which it begins at once (DEP-20 §3).
+
+It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` the ledger takes only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
+
+From the acquire the deposed operator's quorum cosigns nothing, and members it had staged are no longer staged, from the fork's `DisputeEnter`. The members the custodian stages cosign its `QuorumBegin`, as they do a ledger's first. The quorum the dispute ended keeps one power until then: its members may dispute the custodian. Vector: `acquisition_quorum.json`.
+
+Members and replicas follow the winner's chain from its binding acquire, and a wallet that asks for the ledger by id is served by the custodian from its `QuorumBegin` on. (Signet, 2026-12: no winner's implementation rotated, and seven ledgers stood frozen in their winners' custody, one for 13,000 blocks.)
 
 **Where a yield is valid.** A `DisputeYield` is valid on a fork in the Disputed state (it entered and has not armed) and on one in the Armed state (any round, after any collateral upgrade), and on no other: a fork that never entered a dispute, one already Tombstoned, and one whose `DisputeAcquire` stands (back in the Normal state) MUST refuse it, and every member replaying a fork MUST accept and refuse exactly these. A yield ends the fork's round; a later round's arm (Phase 4) can follow it. (Signet, 2026-11-20: deposits-rust refused an un-armed yield and cl-deposits accepted a yield in every state, so a Rust member's un-armed expiry dispute of ledger 5effb9e8 could not stand down after the quorum was re-established, and it then absorbed that member's punitive dispute of the same ledger.) Vector: `dispute_yield_states.json` (every state, armed and un-armed: `accept` or `reject`).
 

@@ -110,9 +110,11 @@ ledger debits disagree.
 `NonConforming` update against its signers (DEP-19 §5). An operator that lets the
 cycle pass without rotating while due requests exist is censoring under
 `service_response_blocks` measured from the cutoff, and is subject to the DEP-19
-inactivity path if silent. On custody transfer, the winner's acquisition rotation
-MUST settle all requests due at `last_valid_sequence`; the lottery output covers
-them because it covers obligations.
+inactivity path if silent. On custody transfer, the winner's acquisition (DEP-06 §Phase 4,
+"The acquirer's rotation") MUST settle all requests due at `last_valid_sequence`: its first
+`QuorumBegin` has no current vault to pay them from (below), so it rotates again as soon as that
+one is recorded, and that rotation pays them. The lottery output covers them because it covers
+obligations.
 
 **Wire and state rules.** These make every replica compute the same due set and the same
 balances.
