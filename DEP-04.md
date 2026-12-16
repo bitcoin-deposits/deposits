@@ -253,12 +253,15 @@ Vector: `request_auth.json` (whose word a request to a quorum is).
 
 ### Wallet trust path
 
-A wallet acquires `operator_pubkey` out-of-band (e.g. configured manually, discovered via a public listing). To interact with that operator:
+A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operator that opened the ledger (its key, its reserves address and its genesis block) and so commits to it. To interact with that ledger:
 
-1. Fetch the advertisement: `kind=39100, author=operator_pubkey`. Verify outer event sig against `operator_pubkey`.
-2. Read `delegate_pubkey` from advertisement content. If empty, treat `operator_pubkey` as the delegate (legacy fallback).
-3. For ledger updates: subscribe to `kind=9100, #l=<ledger_id>` and verify two layers — the outer Nostr event sig against `delegate_pubkey`, and the inner `operator_signature` against `operator_pubkey` (from the ledger's `LedgerOpen`). The operator-protocol verification is what protects the deposit; the outer is just transport authenticity.
+1. Build the ledger's chain from the Kind 9100 events under its tag (DEP-02 §Co-signing, A reader without a replica). Its operator is the one the chain ends with: the opener, or the custodian a `DisputeAcquire` on it names. The outer Nostr signature of a Kind 9100 event proves nothing about the ledger and need not be the operator's or its delegate's (anyone may republish an update); the update's own signatures are what is checked.
+2. Fetch the advertisement: `kind=39100, author=operator_pubkey, #d=<ledger_id>`, and take only one the operator's key signed. Anyone can publish an advertisement under a ledger's tag, naming any operator, delegate, fee or block height, and the newest is not the operator's.
+3. Read `delegate_pubkey` from that advertisement. If empty, the operator's key is the messaging key (legacy fallback).
 4. For NIP-04/44 DMs: encrypt to `delegate_pubkey`. Decrypt inbound DMs from the operator with `delegate_pubkey` as the sender.
+5. A response (Kind 20102) counts only if the operator's key or that delegate signed it (for a gift-wrapped response, the seal). A response is matched to its request by the request's event id, which is public the moment the request is: without this check anyone on the relay answers for the operator. A response from any other key MUST be dropped as if it never came, and MUST NOT end the wait for the operator's. A request addressed to an agent (a courier, a bridge: a `p` tag) is answered by that key alone.
+
+A wallet that cannot build the chain does not know the operator. It MAY still ask what changes nothing (a balance, a quote) of whoever the newest advertisement names, and MUST show the answer as unverified; it MUST NOT send a request that moves value.
 
 ### Why this isn't NIP-26 / DEP-04 subkey attestation
 
