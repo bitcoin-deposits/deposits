@@ -498,7 +498,7 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 - With one or two, outsiders fill exactly the seats missing to the smallest valid quorum (3), never more.
 - Outsiders alone MUST NOT reach the new vault's tier-0 threshold. With no former member consenting they would, so the winner seats nobody, logs why and tries again.
 - An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. The default is a third of the claim output.
-- The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose.
+- The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose. Within that, the winner SHOULD ask operators of ledgers it already holds before those it knows from an advertisement alone, each group in random order: which ledgers it holds is its own choice, and a relay may carry any number of advertisements from operators long gone.
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
 
