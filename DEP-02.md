@@ -303,7 +303,7 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 344 | consumed_notice | 32 | QuorumBegin (DEP-20 §8.3; SHA256 of the consumed DormancyNotice's operation encoding) |
 | 346 | source_notice_update | variable | MigrationCredit (DEP-20 §8.3), ObligationRecord (DEP-06) |
 | 348 | source_qb_update | variable | MigrationCredit (DEP-20 §8.3), ObligationRecord (DEP-06) |
-| 350 | confiscation_tx | variable | MigrationCredit (after a custody change: the confiscation, DEP-06) |
+| 350 | confiscation_tx | variable | MigrationCredit (for an accept made before a custody change: the confiscation, DEP-06) |
 | 352 | confiscation_txid | 32 | DisputeAcquire (optional; the confiscation the custody change follows) |
 | 354 | source_ledger_id | 32 | DormancyAccept (optional; the source ledger, so members can find its notice) |
 | 356 | uncredited_proof | variable | ObligationRecord (DEP-06; the UncreditedOnchainPayment proof JSON, payment form) |
