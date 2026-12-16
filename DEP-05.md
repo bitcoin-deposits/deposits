@@ -257,7 +257,7 @@ A further `QuorumBegin` takes its quorum's cosignatures at the tier then open, a
 consented to, so a series of them holds the members for no longer than the commitments they signed,
 and two waits. Only this ground waits: a dispute on any other never does. A confiscation made sooner
 by members that did not wait is exactly as valid. (Copies of the signet soak, 2026-12-16: the
-rotations of ledgers B and H, recorded months of blocks earlier, completed at last, and members
+lost rotations of ledgers B and H completed thousands of blocks past their expiry, and members
 confiscated the new vaults one and two blocks after they confirmed.) Vector: `expiry_wait.json`.
 
 A dispute that forked below such a `QuorumBegin` is no ground for taking the vault it made either: a
