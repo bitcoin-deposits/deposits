@@ -281,6 +281,10 @@ vault always exists on chain: it was created by a confirmed rung, or checked on 
 cosigned. Any spend of it is either a rung of a pending rotation (followed, as above), a
 confiscation, or an `UnauthorizedVaultSpend` (DEP-06).
 
+A `DisputeAcquire` is judged the same way: its claim descends from a confiscation that spent the
+effective vault at its dispute's fork point, or a rung of a rotation pending there. Only one of
+these ever exists on chain, so accepting either names no second dispute.
+
 *Expiry disputes and re-establishment.* A `quorum_expired` dispute's ground is the effective
 `quorum_expiry` at its `last_valid_sequence`. A pending re-establishment answers it only once its
 rung confirms. That is already `strict-lottery-v8`'s reading (§When a `quorum_expired` dispute
@@ -291,7 +295,13 @@ confirmed, which is the one a `RotationConfirm` names or will name.
 vault, so it takes effect when recorded. The rotation it then begins at once to pay the exits
 due at custody is a rotating `QuorumBegin` like any other, and is pending until its rung confirms.
 
-Vectors (with the implementation): `rotation_effect.json` (the state after recording, after a
+*Superseding.* A rotation that supersedes a pending one spends the effective vault, at the confirmed
+rung of its ladder, even while a rung of the superseded rotation spends that vault in the mempool:
+its members cosign it and sign its rungs, and the chain decides between the two. The operator plans
+it only when its members could cosign it: the ladder's window has passed and no rung has confirmed.
+
+Vectors (with the implementation): `pending_rotation_readers.json` (DEP-03 §The dispute),
+`rotation_effect.json` (the state after recording, after a
 `RotationConfirm`, after supersession, a credit refused by a pending rotation's obligation limit,
 the staged set, a late confirmation past the new expiry, and under `yield-evidence-v9` for contrast);
 `rotation_confirm_cosign.json` (the cosign checks).

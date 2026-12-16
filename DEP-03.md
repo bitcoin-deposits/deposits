@@ -525,6 +525,14 @@ chain. (Regtest, 2026-12-12: deposits-rust fetched the dispute's updates by oper
 not the updates before them, so it found none of its own arms and neither claimed nor yielded a
 lottery it had won. Vector `dispute_scope.txt`, `withheld-link-drops-the-arm`.)
 
+Under `confirmed-vault-v10` Q is the `QuorumBegin` in effect at that highest `last_valid_sequence`
+(DEP-05 §When a rotation takes effect): a rotation still pending there makes no earlier
+`DisputeEnter` history. It is read from the ledger's own chain. A disputant's fork reuses the
+chain's sequences, and an update of it at the sequence of a `QuorumBegin`, a `RotationConfirm` or a
+`DisputeAcquire` neither hides that one nor counts as it. Vector: `pending_rotation_readers.json`
+(shared by both implementations; also the governing `QuorumBegin`, the ruleset and the vaults a
+confiscation may spend).
+
 The counted entry is a function of the **set** of the ledger's updates, never of the order a
 member received them in (ruled 2026-11-24; two honest members receive them in different orders).
 Take the disputant's `DisputeEnter`s whose `last_valid_sequence` is at or above Q in the
