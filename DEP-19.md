@@ -161,7 +161,9 @@ the governing `QuorumBegin`, cosigned the defrauded ledger at or after the discl
 seen it), and then signed an update of its own at least its own `dispute_response_blocks` later
 without having disputed. The proof carries the original proof, the disclosure, the
 `QuorumBegin` and that cosigned update (DEP-06 `DisputeDereliction`); its window is never a value
-the prover supplies. A member that stops cosigning a defrauded ledger altogether cannot be
+the prover supplies. On a ledger that has changed hands (DEP-06 §Phase 4) the original proof is
+judged on the ledger's whole chain, its former operators' updates included, and what the member did
+in a dispute before that `QuorumBegin` is no answer (vector `custodian_dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
 proven derelict this way, but it is then also not extending the fraud.
 
 **Scope.** A derelict member is slashed on every ledger it operates, as contagion slashes a
