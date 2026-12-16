@@ -381,7 +381,7 @@ The winner then:
 
 Losers append `DisputeYield` to their forks, transitioning them to Tombstoned state. Only the winner's fork continues as the canonical ledger.
 
-**The acquirer's rotation** (ruled 2026-12-16). Until it rotates, the winner holds the reserves alone, under one key, on a ledger with no quorum. So a custodian MUST record the `QuorumBegin` that moves its claim output into a new quorum's vault within `service_response_blocks` of its `DisputeAcquire`: at a `block_height` no later than the acquire's plus the value governing at the acquire ([dep-05](DEP-05.md), the clock the confiscation residue already runs on). The duty does not lapse with the deadline, and does not depend on the inherited `quorum_expiry`, however long past. No proof or dispute ground yet covers a custodian that misses it.
+**The acquirer's rotation** (ruled 2026-12-16: the winner rotates; the ruling set no deadline, and the one below is this document's choice). Until it rotates, the winner holds the reserves alone, under one key, on a ledger with no quorum. So a custodian MUST record the `QuorumBegin` that moves its claim output into a new quorum's vault within `service_response_blocks` of its `DisputeAcquire`: at a `block_height` no later than the acquire's plus the value governing at the acquire ([dep-05](DEP-05.md), the clock the confiscation residue already runs on). The duty does not lapse with the deadline, and does not depend on the inherited `quorum_expiry`, however long past. No proof or dispute ground yet covers a custodian that misses it.
 
 The order is fixed, and is what keeps a vault that does not exist off the ledger:
 
@@ -393,6 +393,8 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` the ledger takes only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
 
 From the acquire the deposed operator's quorum cosigns nothing, and members it had staged are no longer staged, from the fork's `DisputeEnter`. The members the custodian stages cosign its `QuorumBegin`, as they do a ledger's first. The quorum the dispute ended keeps one power until then: its members may dispute the custodian. Vector: `acquisition_quorum.json`.
+
+From that `QuorumBegin` the custodian is the operator in every rule that names the ledger's operator: the vault's script, the accused of a later dispute, and the voters of its confiscation read the custodian in force when the vault's quorum began, not the key `LedgerOpen` names.
 
 Members and replicas follow the winner's chain from its binding acquire, and a wallet that asks for the ledger by id is served by the custodian from its `QuorumBegin` on. (Signet, 2026-12: no winner's implementation rotated, and seven ledgers stood frozen in their winners' custody, one for 13,000 blocks.)
 
