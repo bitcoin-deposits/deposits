@@ -95,7 +95,7 @@ The `timeout_height` must not be more than `max_transfer_timeout_blocks` beyond 
 - **The cap.** `max_transfer_timeout_blocks` is declared per member in `QuorumAddMember`. The quorum's cap is the least value any seated member declared, or 1008 blocks (~1 week) when none declared one.
 - **What it covers.** Every lock that names a timeout: a `TransferLock`, and an `InvoiceLock` that carries `timeout_height`. In a `Batch`, each of them.
 - **Who applies it.** The operator rejects a request for a lock past the cap and does not build the update. A member asked to cosign such an update refuses. Both measure from the update's `block_height` (whose freshness a cosigner checks separately, DEP-02), so every member reaches the same answer whatever its own tip.
-- **Not conformance.** It is grounds to refuse, never to convict: a lock past the cap that a majority cosigned anyway stands, and fails at its `timeout_height` like any other.
+- **Not conformance.** It is grounds to refuse, never to convict: a lock past the cap that a majority cosigned anyway stands. (A `TransferLock` fails at its `timeout_height`; an `InvoiceLock` whose payment is out does not, DEP-10 §Operator-direct pay step 5.)
 
 Test vector: [`vectors/lock_timeout_cap.json`](vectors/lock_timeout_cap.json).
 
