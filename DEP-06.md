@@ -473,6 +473,7 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 
 *What its members check.* Beside DEP-05's checks of any `QuorumBegin` with no vault to rotate, a member asked to cosign an acquirer's first one MUST refuse unless:
 
+- the ledger's latest `DisputeAcquire` binds (§"An acquire binds once its claim confirms"): the claim is the custodian's own. A vault that descends from it does not show that, since a winner may pay its claim to another member's address;
 - the vault is output 0 of a transaction whose input 0 is output 0 of the `claim_txid` of the ledger's latest `DisputeAcquire`, or output 0 of a transaction whose input 0 is, and so on back through at most 8 transactions;
 - it holds at least the claim output less, for each of those transactions, the fee one spend may take;
 - `amount` is at least the ledger's obligations; and
@@ -489,7 +490,7 @@ The last is a member's refusal and not a rule of validity: a replica that replay
 | `ledger_sequence` | the winner's tip; a member behind it catches up first |
 | `vault`, `next_vault` | `{members, quorum_expiry, ledger_hash, protocol_version}` of each: the 33-byte keys in hex, the hash in hex |
 
-A member answers `{signer, signature}`: its 33-byte key and its BIP-340 signature of input 0's tapscript sighash (SIGHASH_DEFAULT), in hex. It MUST refuse unless the ledger's latest acquire has no `QuorumBegin` after it; only the operations above follow that acquire; it is itself a member of `vault`; input 0 spends output 0 paying the script it builds for `vault`, which descends from the claim as above; that vault's `quorum_expiry` is not above the tip; `nLockTime` is the tier's and not above the tip; output 0 pays the script it builds for `next_vault`, whose members are exactly the ones staged and whose `quorum_expiry` is above the tip and within their commitments; and output 0 holds at least the vault less one fee, and at least the least vault that can be recorded. The sender is not checked: the ledger and the chain fix the transaction, whoever asks.
+A member answers `{signer, signature}`: its 33-byte key and its BIP-340 signature of input 0's tapscript sighash (SIGHASH_DEFAULT), in hex. It MUST refuse unless the ledger's latest acquire binds and has no `QuorumBegin` after it; only the operations above follow that acquire; it is itself a member of `vault`; input 0 spends output 0 paying the script it builds for `vault`, which descends from the claim as above; that vault's `quorum_expiry` is not above the tip; `nLockTime` is the tier's and not above the tip; output 0 pays the script it builds for `next_vault`, whose members are exactly the ones staged and whose `quorum_expiry` is above the tip and within their commitments; and output 0 holds at least the vault less one fee, and at least the least vault that can be recorded. The sender is not checked: the ledger and the chain fix the transaction, whoever asks.
 
 It SHOULD NOT record the `QuorumBegin` without the cosignatures of a majority of the members it seats, even at a tier that asks for fewer (DEP-05 §Lifecycle). Between the acquire and that `QuorumBegin` the ledger takes only what establishes its quorum, and a `QuorumJoin` (DEP-05 §Joining); the custodian answers other requests with a retryable error.
 
