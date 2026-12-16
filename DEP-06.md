@@ -86,7 +86,8 @@ hashes to `deposit_id`), which gives the owner's address. The deadline is **neve
 verifier ignores the evidence's `required_confirmations` and requires the operator's update at
 `proof_sequence` to be signed at a `block_height` at least the ledger's governing `service_response_blocks` (as for migration
 evidence: the largest a seated member of the `QuorumBegin` governing `proof_sequence` declared, 72
-if none) after the payment's confirming block.
+if none) after the payment's confirming block. What else a verifier requires: §The cosigner and
+§The payment.
 
 For `UncreditedOnchainPayment` with DEP-20 §8.3 migration evidence (JSON variant
 `UncreditedMigration`), `accused_pubkey` is the receiver, `ledger_id` its ledger, and
@@ -103,12 +104,12 @@ deadline a proof carries. A verifier requires: both source updates the same oper
 ledger, the notice first; the accept the accused's on `ledger_id`, over the notice's
 `manifest_hash`, and unexpired at the `QuorumBegin`'s block height; the `QuorumBegin`'s
 `migration_receiver` the accused and its migrated entries all in the manifest;
-`confirmed_at_block_hash` on its chain; `proof_update` signed by the accused on `ledger_id`,
+the rotation's migration output paid on the verifier's own chain (§The payment); `proof_update` signed by the accused on `ledger_id`,
 present in its history, its signed `block_height` at least the deadline after the confirming
 block's height; and no `MigrationCredit` (DEP-20 §8.3) at or before
 `proof_update`'s sequence whose source `QuorumBegin` names the same rotation
 (`new_outpoint_txid`) and `migration_vout`. It is self-evident and needs no embedding: every element is a signed
-update or a block on the verifier's chain. Any node holding the source ledger may produce it; a
+update or a transaction on the verifier's own chain. Any node holding the source ledger may produce it; a
 receiver whose next rotating `QuorumBegin` omits the splice is instead caught by
 `NonConformingUpdate`.
 
@@ -136,6 +137,106 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
   long silence is tolerated.
 
 Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
+
+### What a signature covers
+
+A verdict rests only on what the accused signed. An operator's signature (DEP-02 §Operator) covers
+the update's content and the bytes of its cosignatures, but not the `member_ledger_hash` or the
+pubkey beside each, though `content_hash` and `chain_hash` cover the `member_ledger_hash`. So anyone
+can alter those fields in a copy of an honest update, and the operator's signature still verifies on
+the copy. A verifier, and a node judging what it receives, therefore holds to the following.
+
+- **Two updates are an `Equivocation` only when their operator digests differ.** Two with one digest
+  are one statement, whatever their `content_hash`es say. Signing the same operation again over other
+  cosignatures is a second statement, as before.
+- A cosignature is its cosigner's only if it verifies, over the `member_ledger_hash` it carries and
+  under the pubkey it carries. One that does not verify accuses nobody: not the cosigner it names,
+  not the operator (it is no violation of the update it is on), and nobody in `Accused(grounds)`
+  (DEP-03). The same holds for a hash it declares: a causal link (§Embedding) requires the
+  cosignature carrying its `member_ledger_hash` to verify.
+- A `StaleCosignature` accuses the member that declared the hash, and requires the cosignature
+  carrying that hash to verify under the key that signed the member's own update of that hash. It is
+  never proof against the operator of the ledger the update is on, which did not sign the hash and
+  cannot know the member's tip.
+- A `WinnerCollateralDeviation` accuses the key that made both the arm and the claim: the arm's
+  signature verifies under the accused, and the claim is the accused's own (the claimant its witness
+  names, §Phase 4). An arm in someone's name, or an armer's real arm beside another winner's claim,
+  proves nothing.
+- A transaction's witness is not covered by its txid. A key signed a spend only if its signature in
+  the witness verifies over the script-path sighash with the prevouts the proof carries; 64 bytes in
+  its slot do not say so.
+- An update whose `previous_hash` names nothing in the verifier's history is no fault (§Fraud Proof
+  Types, 5). An honest child of an update the verifier holds only an altered copy of is such a one.
+
+Vectors: `equivocation_detect.json` (copies with a hash and with a pubkey altered, a genuine cosigned
+pair), and `lottery_accused.txt` (DEP-03: a cosigner renamed, a witness slot filled by another).
+
+### The cosigner
+
+An uncredited payment is the one fault whose evidence the accused did not sign. The offer (type 1) or
+invoice (type 2) is a debt of the accused's only because a member of its quorum cosigned it, so a
+verifier requires, from the ledger's own chain from sequence 0 to `proof_sequence`:
+
+- `ledger_id` names this ledger, as DEP-10's digest has it (lowercase hex), and `accused_pubkey` is the
+  operator the offer names (`accused_operator_pubkey`);
+- the accused operated the ledger at `proof_sequence` and signed that update. The operator is the key
+  that opened the ledger, then the `new_custodian` of each `DisputeAcquire`. An offer of an earlier
+  operator accuses no later one, and no one once custody has moved on past it;
+- `cosigner_pubkey` was seated in a quorum of the accused's: one of the `quorum_members` of a
+  `QuorumBegin` it recorded as operator, or of the last `QuorumBegin` before the `DisputeAcquire` that
+  made it operator (the quorum it inherits). A quorum since replaced counts, since an offer outlives
+  the quorum that cosigned it; a member only an earlier operator seated does not. For an offer, a
+  `QuorumBegin` the accused recorded counts only if its signed `block_height` is at or below the
+  payment's confirming height;
+- the cosignature verifies over the DEP-10 digest under that key; an offer's `descriptor` hashes to its
+  `deposit_id`, and its `funding_address` is a segwit address in lowercase (`bc1`, `tb1`, `bcrt1`).
+
+A key with no seat proves nothing: anyone can make a key, an offer, and a payment to itself. A verifier
+that does not hold the ledger's chain from sequence 0 reaches no verdict. A verifier SHOULD make these
+checks before it asks its chain anything.
+
+A seated member can still name an address or a payment hash of its own in the operator's name (DEP-10):
+the evidence does not show that the operator made the offer. This is a known limit.
+
+### The payment
+
+The payment is read from the verifier's own chain, never from the evidence. A verifier of offer evidence
+finds output `vout` of `txid` in the block `confirmed_at_block_hash` of its best chain, and requires that
+it
+
+- pays the scriptPubKey of `funding_address`, and exactly `amount_sats`;
+- confirmed at or below the offer's `deadline_block` (DEP-10: a later payment need not be credited);
+- confirmed at least the governing `service_response_blocks` below the signed height of the update at
+  `proof_sequence`.
+
+`txid` in the evidence is in internal byte order. The payment is credited, and the proof rejected, if an
+`OnchainCredit` at or before `proof_sequence`, alone or in a `Batch`, names its `txid` and `vout`. A
+credit's `txid` counts in either byte order: DEP-02's is internal, and deposits-rust recorded the
+displayed one before 2026-12.
+
+A verifier of migration evidence likewise finds output `migration_vout` of the source `QuorumBegin`'s
+`new_outpoint_txid` in the named block, and requires that it pays the accept's `exit_address` exactly
+`floor((sum of the migrated amounts + premium) / 1000)` sats. The source's signature alone does not show
+that its rotation was made.
+
+*No verdict.* A verifier whose chain does not answer (its node is down, the block is pruned), or that has
+no chain, MUST NOT treat the proof as valid or as invalid. Nor may it when the named block is not on its
+best chain while its tip is below `L`, the signed height of the proof's update less the governing
+`service_response_blocks`: a payment must confirm at or below `L` to convict, so the block may yet
+arrive. At a tip of `L` or above, an unknown block makes the proof invalid: naming a block that never was
+must not leave a verdict open. A block that holds no such transaction or output makes it invalid.
+
+Without a verdict:
+
+- a member that received the proof holds it as in §Verification, "Judging a proof", and SHOULD judge it
+  again every minute until it has a verdict or drops it;
+- a member MUST NOT enter or arm on it. One that entered on it before (a restart) arms once it can read
+  the payment, so that its fork records the debt;
+- the grounds of a `DisputeEnter` that carries it are unknown (DEP-03 §Grounded arms);
+- no one builds, cosigns or judges a confiscation over an `ObligationRecord` that carries it: a
+  transaction built without the debt would not be the one others build.
+
+Vector: `offer_evidence.json` (a history, a chain's answer and the verdict, each case).
 
 ### Spend challenge
 
@@ -356,7 +457,8 @@ over different cuts of the arms (any subset counted as of the confiscation's blo
 preimage published before one confirms lets a proposer choose the cut that makes it win. It SHOULD
 wait a few confirmations (deposits-rust and cl-deposits wait 3) so a reorg cannot swap in a competing
 cut either; the deadline leaves room for that (signet soak, 2026-11-08: four confiscations revealed
-from the mempool never confirmed).
+from the mempool never confirmed). Another participant's reveal, or a
+request from anyone, is no reason to publish one's own sooner.
 
 #### Phase 4: Claim and Settlement (DisputeAcquire)
 
@@ -396,7 +498,7 @@ The order is fixed, and is what keeps a vault that does not exist off the ledger
 - With one or two, outsiders fill exactly the seats missing to the smallest valid quorum (3), never more.
 - Outsiders alone MUST NOT reach the new vault's tier-0 threshold. With no former member consenting they would, so the winner seats nobody, logs why and tries again.
 - An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. The default is a third of the claim output.
-- The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose.
+- The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose. Within that, the winner SHOULD ask operators of ledgers it already holds before those it knows from an advertisement alone, each group in random order: which ledgers it holds is its own choice, and a relay may carry any number of advertisements from operators long gone.
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
 
@@ -735,17 +837,17 @@ vault, not left to the winner's goodwill.
   `manifest_hash`), whose rotation output is confirmed by the snapshot E and unspent through E, and
   which the ledger's history up to the fork point does not resolve with a `MigrationCredit`. Every
   entry of each is owed. Likewise every distinct payment (`txid`, `vout`) of a recorded
-  `uncredited_proof` that verifies against the ledger's history (the payment confirmed, the
-  operator signed past the required confirmations without an `OnchainCredit` of it, none up to the
-  fork point either) is owed to its `deposit_id`: `amount_sats × 1000` msat under the evidence's
-  `descriptor`. A payment sits at the operator's offer address, not the vault, so
+  `uncredited_proof` that verifies against the ledger's history (§The cosigner, §The payment), with
+  no `OnchainCredit` of it up to the fork point either, is owed to its `deposit_id`: the output's
+  value on the chain × 1000 msat under the evidence's `descriptor`. It is owed whether or not the
+  ledger ever accepted a migration. A record whose proof is invalid adds nothing. A payment sits at the operator's offer address, not the vault, so
   it is not swept: its splice-out is paid from the vault.
 - **Swept inputs.** The confiscation spends, after the vault and in ascending (txid, vout), the
   migration outputs of the dangling set and any outpoint a `MigrationCredit` recorded and no
   `QuorumBegin` spliced (up to the fork point). They pay the vault's own script (the receiver may
   not rotate while an accept is outstanding), so they are spent through the confiscation's tier.
 - **Splice-outs.** After the lottery output (and the respectful change), ascending by deposit id,
-  each owed entry whose descriptor is `pk(K)` and whose `floor(amount_msats / 1000) − feerate ×
+  then by value, each owed entry whose descriptor is `pk(K)` and whose `floor(amount_msats / 1000) − feerate ×
   (9 + 34)` is at least 330 is paid that to the key-path P2TR of K (as a dormancy spin-out). Every
   other owed entry is **residue**.
 - **Residue.** `DisputeAcquire` records `confiscation_txid` (352). The new operator credits each
@@ -754,7 +856,10 @@ vault, not left to the winner's goodwill.
   script and value) — and a payment's with an ordinary `OnchainCredit` naming its `txid`, `vout`
   (opening the deposit with its descriptor first if it is not open).
   Its deadline is the ledger's governing `service_response_blocks` from the `DisputeAcquire`'s
-  block height.
+  block height. A record is a member's claim, not a verdict: before crediting, the new operator
+  verifies a payment as above, and that a migration's output was swept by the confiscation or is
+  confirmed on its chain. It credits neither on a record alone.
+  Vector: `offer_confiscation.json` (the whole confiscation).
 - **`UnhonouredObligation` (11).** Against the new operator, on its ledger:
 
       evidence_bytes = ascii_hex(source_notice_update) || ascii_hex(source_qb_update) || uncredited_proof || ascii_hex(acquire_update) || ascii_hex(confiscation_tx) || ascii_hex(proof_update)
@@ -765,7 +870,9 @@ vault, not left to the winner's goodwill.
   A verifier requires: `acquire_update` in the accused's history, a `DisputeAcquire` naming the
   accused as `new_custodian` and `confiscation_txid` the txid of `confiscation_tx`, whose input 0
   spends the ledger's vault; the source evidence valid as for `MigrationCredit`, migrating to the
-  ledger's operator before the acquire, unresolved by a `MigrationCredit` before it — or the
+  ledger's operator before the acquire, its output spent by an input of `confiscation_tx` (that is
+  what put it in the dangling set, and what shows there was a migration), unresolved by a
+  `MigrationCredit` before it — or the
   `uncredited_proof` valid against the ledger's history before the acquire; at least one residue
   entry (unpaid by `confiscation_tx`); `proof_update` the accused's, in its history, its signed
   `block_height` at least the governing `service_response_blocks` after the acquire's; and no credit after the
