@@ -367,6 +367,18 @@ operator MAY re-offer. No party is obliged to take a bucket.
   `QuorumBegin`; a rotating `QuorumBegin` that does not splice the recorded outpoint is
   `NonConforming` (DEP-19 §5). The output sits at the vault's own script, so it is spent through
   the same tier as the vault (DEP-03 `splice_vsize`). The splice closes the accept.
+  A `DisputeAcquire` ends the duty: the fold clears the recorded outpoint. The confiscation swept it
+  (DEP-06 §Confiscation obligations), or it confirmed after that confiscation's snapshot and stays at
+  the script of the vault the confiscation spent, which no rotation of the new operator can spend.
+  Either way the next rotation splices nothing for it, the new operator may accept another
+  migration, and the deposits credited stand. The fold knows the confiscation by its txid alone, so
+  it does not tell the two apart.
+- *After a custody change.* An accept made before the ledger's latest `DisputeAcquire` is resolved
+  as DEP-06 §Confiscation obligations says (*Residue*): its `MigrationCredit` carries the
+  confiscation and records no outpoint. One the new operator made since is credited, with its
+  premium, and spliced as above, though the ledger still names that confiscation; a
+  `confiscation_tx` its credit carries is ignored. Vector: `migration_custody.json` (after each
+  operation, whether it applies and the outpoint the next rotation must splice).
 - *Proof.* A receiver that has not credited every migrated entry within its own
   `service_response_blocks` (its governing terms at the accept, never a value a proof carries)
   after the migration output confirms is proved by `UncreditedOnchainPayment` with migration
