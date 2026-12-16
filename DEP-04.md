@@ -21,7 +21,7 @@ Wallets connect to both: operator relays for requests, ledger relays for reading
 |---|---|---|---|---|
 | 9100 | Ledger Update | Durable | deposits-node | Signed ledger update (base64 TLV, see DEP-02) |
 | 9101 | Fraud Proof | Durable | deposits-node | Fraud proof broadcast (JSON, see DEP-06) |
-| 9103 | Dispute | Durable | deposits-node | Custody dispute notification (JSON) |
+| 9103 | Dispute | Durable | deposits-node | Custody dispute notification (JSON): a lead, never a ground (DEP-03 §Grounded arms), and ignored unless a member of the ledger's quorum signed it |
 | 9104 | Recovery Agreement | Durable | deposits-node | Quorum member recovery agreement (JSON) |
 | 9110 | Dormancy Offer | Durable | deposits-node | A dormancy bucket offered to a receiver (JSON, DEP-20 §8.3): `{ledger_id, manifest, manifest_hash, total_msats, premium_msats}` |
 | 9107 | Rotation Transaction | Durable | deposits-node | One signed rung of the rotation a `QuorumBegin` names: `{ledger_id, sequence, rung, tx}` (JSON, see DEP-03 §Rotation ordering, §Fee ladder) |
@@ -240,6 +240,16 @@ In a deployment running `deposits-signer` (out-of-process signer holding the ope
 The delegate key is held in process by the daemon and persisted under the daemon's data directory. Compromise of the daemon's host leaks the delegate key but **not** the operator key — slashing-equivalent fraud is structurally unavailable to an attacker who has only the delegate.
 
 **Who sent a request.** A request's sender is the key that signed its event. For a gift-wrapped one it is the key that signed the seal (Kind 13), and a receiver MUST refuse a rumor whose `pubkey` is another: the rumor is unsigned, so that field is whatever the sender wrote (NIP-59). An operator MUST take requests that change a ledger's quorum (its members, its `QuorumBegin`, its ruleset) only from its own key or an admin it has authorised.
+
+**Who may ask.** Every action a node answers has a class, and a node MUST refuse an action it has not classified.
+
+- *The operator's word.* Actions that credit a deposit without evidence of a payment, change the quorum, open, drop or advertise a ledger, or move the operator's funds: only the operator's key or an admin it has authorised. Anyone can send a signed event again, so a node MUST act on one such request (one event id) at most once, across restarts, and MUST refuse one signed more than a bounded time ago (deposits-rust: 600 seconds, either way). cl-deposits takes none of these from the relay.
+- *The ledger's operator, asking its quorum.* `cosign_offer` and `cosign_invoice` carry nothing the operator signed, and the answer is evidence of the operator's debt (DEP-06, DEP-10). A member MUST answer only the ledger's current operator: the sender is its key, or the request carries `["v", <operator's x-only key>]` and `["va", <sig>]`, where `sig` is the operator key's BIP-340 signature of `SHA256("nostr301:" || sender's x-only hex)`, the attestation of §Subkeys. A daemon that sends with a delegate key attaches both. `cosign_update` needs neither: the update it asks about carries the operator's signature.
+- *A depositor.* Operations that spend or move a deposit carry its witness, bound to one use (DEP-17), whoever sends them.
+- *Anyone, on evidence.* A member asked to sign a transaction rebuilds it from the ledger's history and signs only its own rebuild. It MUST NOT sign a digest it did not compute.
+- *Anyone.* Reads, and the ways to open and fund a deposit.
+
+Vector: `request_auth.json` (whose word a request to a quorum is).
 
 ### Wallet trust path
 

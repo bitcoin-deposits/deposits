@@ -171,6 +171,8 @@ Each quorum member independently signs the update content and their own ledger's
 
 The operator collects the threshold of co-signatures specified in DEP-05 §Lifecycle (within the active period this is `floor(n/2) + 1`; past `quorum_expiry` it cascades through the tier schedule and only authorizes establishment operations) before finalizing the update. Each cosigner independently validates the operation against their local state replica and verifies chain continuity from their validated tip before signing.
 
+**What a replica takes.** Anyone can publish under a ledger's tag. Before an update changes a replica's state, its stored history or a dispute decision, whichever way it came (the live subscription, a relay fetch, a catch-up, an import, `previous_updates`), the replica MUST check that its hash is its own, that the operator's signature verifies, that every cosignature it carries verifies, and that enough distinct members of the quorum signed for DEP-05 §Lifecycle at the update's `block_height` (a member's `DisputeEnter` and its own fork need none). The cosignatures are checked each, not only counted: the operator does not sign their `member_ledger_hash`, so a copy altered there keeps a valid operator signature under another `chain_hash`. An update that fails is passed over: it accuses no one, and it MUST NOT stop the replica from taking the genuine update at the same sequence. One the operator did sign, refused only for want of cosignatures, is still its word: with another it signed for that sequence it is an `Equivocation` (DEP-06), whichever came first and whether or not the replica could apply either. Vector: `update_acceptance.json`.
+
 ### Operator
 
     digest = tagged_hash("deposits/operator-update/v2",
@@ -383,7 +385,7 @@ stay valid. See DEP-10 §"Operator-direct pay" for the settlement model.
 
 | Type | Name | Size | Used by |
 |---|---|---|---|
-| 66 | txid | 32 | OnchainCredit, OnchainFulfill |
+| 66 | txid | 32 (an OnchainCredit's: internal byte order) | OnchainCredit, OnchainFulfill |
 | 68 | vout | 4 | OnchainCredit |
 | 70 | destination_address | variable | OnchainLock, OnchainFulfill |
 | 72 | withdrawal_id | 32 | OnchainLock, OnchainFail, OnchainFulfill |
