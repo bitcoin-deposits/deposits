@@ -224,12 +224,27 @@ The operator MUST NOT create an offer or an invoice for `amount` unless
 where `obligations` is the sum of every deposit's `balance`, `reserves` is the reserves amount (from LedgerOpen/QuorumBegin), and `promised` is everything the ledger may still have to credit:
 
 - every invoice it issued that is neither credited nor expired, at its amount;
-- every funding offer that is neither completed, cancelled nor past its deadline, at its `max_amount_sats` (at the amount received once its funding is seen);
+- every funding offer whose deadline has not passed, at its `max_amount_sats`, whatever the operator holds it as: completed (a second payment is owed as the first), expired or cancelled. Only the deadline ends an offer (§Completion), so only the deadline frees its room: once the deadline is behind the tip and the operator's watch has read through it. A payment it has read by then and not yet credited still counts, at its credit;
 - the `accepted_total_msats` of an outstanding `DormancyAccept` (DEP-20 §8.3).
+
+The operator's own credits (a control command, a buffer fill) are held to the same sum: they must not take room it has promised.
+
+An offer bounds one payment, not how many: every output that pays its address by the deadline is owed a credit (§Completion), so a payer who pays an offer twice can be owed more than the offer's maximum held. The payer parts with real coins to do it; the rule above does not cover that case.
 
 Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
 
 Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (`promises`).
+
+**Operator policy.** `make_offer` and `make_invoice` are anyone's to ask, cost nothing, and a promise holds room until it lapses. Unbounded, one request for all of a ledger's room with a distant deadline stops every deposit and invoice on it, and can be repeated for nothing. An operator MAY therefore refuse an offer or an invoice that the rule above would allow, on grounds of its own. These are policy, not protocol: nothing here is judged, a refusal is never evidence, and a wallet that is refused asks again later, for less, or elsewhere. Both implementations ship the same defaults:
+
+- **Lifetime.** An offer is open for at most 1008 blocks, about a week (`blocks_valid` above that is refused): long enough for an exit that pays the offer to wait for its source's next rotation (DEP-20 §10). An invoice expires within an hour.
+- **Backed and unbacked promises.** A promise is *backed*, up to its deposit's current balance, when the request for it came from a key of that deposit's descriptor (the request's sender, or the account it is attested for, DEP-04 §Subkeys). Everything else is unbacked: a promise to a deposit that does not exist or is empty, one asked by another key, and the part of an owner's promises above its balance. Unbacked promises together may hold at most half of the free room (reserves − obligations − an outstanding accept); a request that would add to them past that is refused.
+
+So strangers, under any number of keys, hold at most half the free room, and no promise outlives its week (an offer) or its hour (an invoice) unless it is asked for again; a depositor that holds a balance can always be promised as much again as it holds, whatever strangers ask. What this leaves open: the unbacked half can still be taken for nothing and taken again when it lapses, which keeps out a *new* depositor's first on-chain or Lightning funding of that ledger (it can still be paid by transfer, which needs no room); and to hold backed room an attacker must hold that much balance on the ledger, so shutting out the depositors too costs it deposits worth a third of the room.
+
+Refusal texts, in the order they are tried: `<offer|invoice> refused: open for N blocks, the most is 1008`; `… refused: would exceed reserves: A owed + B promised + C > R msat`; `… refused: U msat would be held for deposits that do not hold as much, the most is M`.
+
+Test vector: [`vectors/promise_policy.json`](vectors/promise_policy.json).
 
 **HTLC-bridge receive creates no new obligations.** A bridge receive moves existing ledger balance from the bridge's deposit to the wallet's — total deposits are unchanged, so the reserves invariant is untouched by bridge volume. New value enters the ledger only through `OnchainCredit` and the legacy `InvoiceCredit` path. A bridge replenishes its on-ledger balance the same way couriers manage liquidity: on-chain funding, buying balance from other deposits, or running flow in both directions and letting pay-side inflows offset receive-side outflows.
 
