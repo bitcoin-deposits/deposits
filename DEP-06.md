@@ -893,7 +893,9 @@ vault, not left to the winner's goodwill.
     the acquire: named by an `ObligationRecord` on the new operator's own chain since the
     `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
     dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
-    armed after the record). Arming members record what is owed (above), so this is what the
+    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
+    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
+    stranger's record shows nothing the winner had cause to read. Arming members record what is owed (above), so this is what the
     winner could know of.
   - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
