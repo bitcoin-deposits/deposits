@@ -246,6 +246,33 @@ ground as the record shows it: it is a `quorum_expired` dispute iff it carries a
 after the label rule above was fixed, because the records were older than the fix.) Vector:
 `dispute_ground.json`.
 
+**The wait before an expiry dispute** (member policy; it judges nothing and changes no verdict). From
+`quorum_expiry` the operator may re-establish with a majority and the members may confiscate with one.
+A member SHOULD enter a `quorum_expired` dispute only above `quorum_expiry + wait`, with `wait` 144
+blocks (about a day) unless it is set otherwise. That holds whatever prompts it: its own expiry watch,
+another member's `DisputeEnter` or notice, or a `QuorumExpired` proof, which anybody can publish; it
+then enters on its own watch once the wait is over. Why not sooner: an operator that is late by hours,
+not gone, keeps its ledger by rotating, and a dispute ties up its members' pledges. Why not later: in a
+quorum of up to three members one signature opens the vault from `quorum_expiry + 720` (DEP-03
+§Spending Tiers), the operator's included, since its key is in every tier's script. Members that have
+all armed confiscate well before that. Members still waiting then have nothing to set against a
+member that armed early and said nothing, or against the operator alone.
+
+The wait does not stop a member that armed and withholds its signature. Where the others are short of a
+majority without it, they too must wait for the tier one signature opens, and there it is a race (DEP-03
+§"When one signature is enough"). What the wait gives them is a place in that race.
+
+The arm window of a dispute entered at once after the wait MUST close before one signature is enough:
+with `offset` the distance from `quorum_expiry` to the first tier one member signs (720 for up to three
+members, 4032 above), `wait` is at most `offset - arm window - 2`, and never below 0. A member whose
+setting is longer uses that bound for that quorum, and says so loudly. A member that waits less than
+144 breaks no rule, and a confiscation is valid however soon it was entered. Vector:
+`expiry_dispute_wait.json`. (Until 2026-12 deposits-rust waited 720 blocks and cl-deposits 3.)
+
+The wait and the one after a late rotation (below) both have to be over: the later of the two decides.
+A dispute, entered, does not take the ledger from its operator: until a confiscation confirms, its
+members sign a re-establishing `QuorumBegin` as before, and yield to it once it stands (below).
+
 **After a late rotation** (member policy; it judges nothing and changes no verdict). A rotation can
 confirm long after the `quorum_expiry` its `QuorumBegin` records: its rungs waited for signatures, or
 its operator was down. The operator then holds a vault already past its expiry, and needs time to
