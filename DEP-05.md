@@ -250,9 +250,10 @@ three members (DEP-03 §Spending Tiers). So:
   after its own tip, whose `previous_hash` is its tip's chain hash. A read that did not finish, or
   failed, is no answer: the member enters no dispute and asks again. It MUST read past what others
   publish at that sequence, and it MAY bound what it reads there and then judge on what it read.
-- Where there is none, and the relays show nothing of the operator's past its tip either, it disputes as
-  soon as its wait is over.
-- Otherwise it catches up, for 144 blocks more. After that the chain decides. A rotation spends the
+- Where there is one, or the relays show something of the operator's past its tip, it catches up, for
+  144 blocks more.
+- Then, and where the relays show nothing past its tip as soon as its wait is over, the chain decides:
+  always, since the relays may not hold yet, or may hide, that it is behind. A rotation spends the
   vault, so while a vault its replica records under this custodian is unspent, no rotation confirmed
   and the quorum was not renewed: it disputes on the replica it holds. Any such vault, not only the
   newest `QuorumBegin`'s: one that was recorded and never broadcast has none. Where the vault was spent
