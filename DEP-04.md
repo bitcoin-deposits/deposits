@@ -141,7 +141,7 @@ Operators publish NIP-33 replaceable events advertising their terms. The `d` tag
 - Deposit limits (min/max)
 - Access-control flags (whether `deposit_open` requires an attestation; allowed lightning-address domains)
 - Relay URL
-- Operator's observed Bitcoin chain tip at publish time (informational; clients that need a fresh tip SHOULD prefer the Kind 39101 price-oracle stream — see §Price Oracle below)
+- Operator's observed Bitcoin chain tip at publish time (informational; what a client does with it: §"The height a wallet goes by" below)
 - `guarantees` — *(optional)* a machine-readable guarantee matrix that wallets route on. See §Guarantee Matrix below.
 - `capabilities` — *(optional)* the operator's advertised DEP-16 capability set. See §Capabilities below.
 
@@ -407,12 +407,8 @@ Operators publish a NIP-33 replaceable event (`d`=`btcusd`, kind `39101`) carryi
 
 - `pair` — currency pair. Reserved for future expansion; only `BTCUSD` is currently published.
 - `price` — BTC/USD spot price the operator observed (operators MAY source this from any oracle of their choice; clients SHOULD aggregate across operators rather than trust a single publisher).
-- `block_height` — *(since 2026-05)* the publishing operator's observed Bitcoin chain tip at the moment of publication. `0` means the publisher didn't include one (older daemons). Wallets ignore `0` and pick the highest non-zero value across all observed publishers.
+- `block_height` — *(since 2026-05)* the publishing operator's observed Bitcoin chain tip at the moment of publication, `0` when it gave none. Anyone can publish this event, so a wallet MUST NOT sign, or decide anything, by this height (§"The height a wallet goes by").
 - `timestamp` — the operator's wall clock at publish (UNIX seconds). Non-load-bearing — Nostr's `created_at` is the canonical event time.
-
-The chain-tip piggyback lets light clients (browser wallets, gateways, explorers) learn the current Bitcoin height without running a node or polling an external block explorer. It is *not* a consensus-critical feed — clients use it for liveness checks (quorum-freshness, lock-timeout sanity) where being a few blocks stale is harmless. Anything that needs a tamper-evident height (e.g. fraud-proof verification) MUST anchor against an actual block hash, not this field.
-
-Wallets sample multiple recent events (typical limit: 5–10) and use the highest `block_height` seen, breaking ties by `created_at`. A single bad publisher cannot drag the tip backwards because `block_height` only ratchets up.
 
 ## Wallet Pre-Open Quorum-Freshness Check
 
@@ -422,7 +418,7 @@ The check uses two pieces of data already on the wire — no new operator-publis
 
 1. **Quorum expiry block** — the `quorum_expiry` field (TLV type 86, see DEP-02 §TLV Field Tags) of the most recent `QuorumBegin` (op discriminant 12, see DEP-02 §LedgerOperation discriminants) in the target ledger's Kind 9100 stream. If the ledger has no `QuorumBegin` on record, the operator hasn't activated a quorum yet and the wallet MUST refuse: there is no cosign path at all.
 
-2. **Chain tip** — the highest `block_height` observed on a recent Kind 39101 price-oracle event (see §Price Oracle above).
+2. **Chain tip** — the height the wallet goes by (§"The height a wallet goes by" below).
 
 Decision rule:
 
@@ -432,9 +428,21 @@ Decision rule:
 | `tip ≥ quorum_expiry` | refuse to open (operator's quorum is past the expiry block) |
 | `quorum_expiry - tip < 144` blocks | warn but allow (≈ 1 day of headroom remaining) |
 | `quorum_expiry - tip ≥ 144` blocks | proceed |
-| `tip == 0` (no price feed observed) | skip the chain-tip half of the check; the QuorumBegin presence check still applies |
+| the tip rests on the operator's word alone | proceed as above, and say that the operator says so: its word can show that the quorum ended, never that it has not |
 
-Both inputs are fetched independently of the operator's own Kind 39100 advertisement. The advertisement's `current_block` and `quorum_state` fields are operator-self-reported and replaceable — they remain in the ad for at-a-glance debugging but wallets MUST NOT use them for the freshness gate. The Kind 9100 `QuorumBegin` is co-signed by a quorum majority and the Kind 39101 tip is corroborated across the publishing operator set, so neither can be unilaterally forged stale-true by a single operator.
+The `QuorumBegin` is co-signed by a quorum majority. The advertisement's `quorum_state` is the operator's own word and replaceable: wallets MUST NOT use it here.
+
+### The height a wallet goes by (PROPOSED)
+
+A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Operation expiry window), for the `timeout_height` of a lock, and for the check above. A false one does more than have a request refused. An operation whose `expiry` is far off is taken as soon as the quorum's window comes to reach it, or at once by a quorum that recorded no window; so whoever kept the request of a payment that "failed" can have it carried out months later, after the depositor has paid another way.
+
+- **Floor:** the `block_height` of the newest update on the ledger's verified chain. Its quorum signed it, within a few blocks of the tip.
+- **Past the floor:** an explorer or node the user configured; where there is none, the ledger's own operator, by its advertisement's `current_block` or its signed answer. Never another publisher's word, and never another ledger's operator's.
+- **Ceiling:** no `expiry` is signed past the `quorum_expiry` in force. Past that height the quorum signs nothing but a new quorum (DEP-05), so nothing is signed for the ledger either.
+- **None known:** nothing is signed. An `expiry` of `u32::MAX` is never signed.
+- **A lock to reveal against** must have a `timeout_height` at least 6 blocks past the height of the newest update of the chain that shows it. Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
+
+A request nobody answered is not a payment that failed. A wallet says whether it was paid off the verified chain, and says that it was not only when the chain shows it returned, or shows every update up to past the operation's `expiry` and not the operation.
 
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
 
