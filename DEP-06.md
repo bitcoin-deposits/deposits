@@ -773,6 +773,11 @@ mempool can still be replaced. (Signet soak, 2026-11-07: cld7's fork of
 751e6951 carried a `DisputeAcquire` for a claim that never reached the chain, and its fellows read
 it as the dispute's end.)
 
+Whoever builds, signs or judges a confiscation reads the ledger with custody settled by this rule first (2026-12-17). An
+acquire that does not bind, its author's `QuorumBegin` past it and the disputes forking off them are no part of that
+reading: otherwise one member of the quorum could sign an acquire of a claim that never existed and no other member would
+find an arm to confiscate by.
+
 **Nobody revealed** (R empty at the deadline): no claim leaf is satisfiable. The recovery quorum
 spends the lottery output through the CSV-144 recovery leaf (or a later tier if fewer sign) into
 a **new lottery output for a fresh arm round** over the same ledger: a new `DisputeArmed` round
