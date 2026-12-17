@@ -720,6 +720,9 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    reproducing set may publish it: a watcher, an armer or any voter, signer or not. A judge accepts
    a manifest whoever published it, because its validity and the rebuild are checked from public
    state alone.
+   A signer MUST keep its manifest on disk from before its signature leaves it, and SHOULD publish it
+   again, the same event, when a relay no longer has it and when the spend is challenged: after a later
+   arm nothing else shows that the spend was honest.
 2. *Validity.* A manifest is a valid arm set for round r's window `(o, c]` iff:
    - every entry names a `DisputeArmed` on the dispute's forks;
    - no armer is named twice;
