@@ -39,7 +39,7 @@ The event content is a base64-encoded TLV stream:
 |---|---|---|---|
 | 0 | operator_id | 33 | Operator's compressed secp256k1 pubkey |
 | 2 | ledger_id | 32 | Ledger identifier hash |
-| 4 | sequence_number | 8 | Monotonically increasing sequence (u64 BE) |
+| 4 | sequence_number | 8 | Monotonically increasing sequence (u64 BE), at most 2^64 - 2 (below) |
 | 6 | previous_hash | 32 | Chain hash of the previous update |
 | 8 | message | variable | Inner operation (TLV-encoded) |
 | 10 | block_height | 4 | Block height at creation (omitted when 0) |
@@ -55,6 +55,15 @@ another height without invalidating its signatures. An absent `block_height` or 
 signed and hashed as zero; encoders MUST omit a zero value and decoders MUST reject an explicit
 zero, so that every update has exactly one encoding. Types 14, 16 and 18 (the pre-majority
 single-cosignature format) are retired; decoders MUST reject them.
+
+The highest `sequence_number` is 2^64 - 2: decoders MUST reject an update at 2^64 - 1, whoever signed
+it. No update can follow one there, and a reader that computes the next sequence would leave the
+range (2026-12-17). The same holds where an operation names a sequence: decoders MUST reject one whose
+`last_valid_sequence` (DisputeEnter) or `sequence_number` (InvoiceCredit, InvoiceLock, InvoiceFail,
+InvoiceFulfill) is 2^64 - 1, since no update stands there. A request whose `ledger_sequence` is not a
+number from 0 to 2^64 - 2 MUST be refused (`consent_request`, `acquisition_sign`): "ledger_sequence is no
+sequence". Nothing a reader does may take work in proportion to a `sequence_number`: anyone
+signs an update at any of them. Vector: `sequence_bounds.json`.
 
 ### Block height and hash
 
