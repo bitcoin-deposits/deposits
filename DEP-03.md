@@ -523,7 +523,9 @@ it, the honest confiscation no longer rebuilt, and the lapsed challenge convicte
 governing `QuorumBegin`, and everything read of the operator's chain past it, is found so:
 
 1. **Past a `QuorumBegin`, an update of the operator's is on the ledger's chain only if the quorum in
-   force cosigned it**: a majority of that `QuorumBegin`'s members by verified cosignatures, or for a
+   force cosigned it**: a majority of that `QuorumBegin`'s members by verified cosignatures (each member once, by its
+   x-only key: the parity byte of a key on an update is under no signature, and anyone can publish a copy
+   with it flipped), or for a
    `QuorumBegin` what DEP-05 asks of an establishment at its `block_height` (read no later than the tip,
    or than the spend's block once there is one). The first `QuorumBegin` of an operator or a custodian is
    on it only if a majority of the members it seats cosigned it. The quorum in force is that of the
