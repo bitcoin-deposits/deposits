@@ -1055,6 +1055,11 @@ vault, not left to the winner's goodwill.
     offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
     keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
+  - *Beneath the other arms.* The records beneath the arms its claim names bind the new operator: it MUST
+    credit those. An arm that did not reveal is not named by a subset's leaf, nor any other arm by a sole
+    participant's, and the chain then shows no judge that the winner owes what is beneath it. The new
+    operator SHOULD credit that too, of every arm of that lottery it holds: whoever made such a payment did
+    nothing wrong. Left, it convicts nobody.
   - *Proven later.* A payment on no such record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
     convicts nobody.
