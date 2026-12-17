@@ -170,7 +170,9 @@ the prover supplies. When the original proof is of an uncredited migration, the 
 accused's own `service_response_blocks` (DEP-06 §The migration, *A late credit answers*; vector
 `migration_dereliction.json`). On a ledger that has changed hands (DEP-06 §Phase 4) the original proof is
 judged on the ledger's whole chain, its former operators' updates included, and what the member did
-in a dispute before that `QuorumBegin` is no answer (vector `custodian_dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
+in a dispute before that `QuorumBegin` is no answer (vector `custodian_dereliction.json`). It has changed hands only when the `LedgerOpen` that
+derives its id is another key's: an update somebody signs at sequence 0 says nothing (vector
+`dereliction_open.json`, read beside `dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
 proven derelict this way, but it is then also not extending the fraud.
 
 That the accused has not disputed is known only to whoever heard its entry. So a node MUST publish the
