@@ -243,7 +243,18 @@ verifier requires, from the ledger's own chain from sequence 0 to `proof_sequenc
   `QuorumBegin` the accused recorded counts only if its signed `block_height` is at or below the
   payment's confirming height;
 - the cosignature verifies over the DEP-10 digest under that key; an offer's `descriptor` hashes to its
-  `deposit_id`, and its `funding_address` is a segwit address in lowercase (`bc1`, `tb1`, `bcrt1`).
+  `deposit_id`, and its `funding_address` is a segwit address in lowercase (`bc1`, `tb1`, `bcrt1`);
+- an offer's `descriptor` meets rules 1 to 6 of DEP-16 §Descriptor validity. No member cosigns a `DepositOpen` for
+  any other, so the credit is one nobody can make: not the operator, nor whoever wins its ledger and would
+  owe the payment as residue (§Confiscation obligations). This is the check a member makes before it
+  cosigns the opening, and nothing narrower: a descriptor that meets them counts however odd it is, one
+  nobody can satisfy included, and one longer than the members' `max_descriptor_bytes` (rule 7), which is
+  theirs to choose. The descriptor alone decides, whether or not the deposit is open: one opened with an
+  invalid descriptor, before members refused them, can take no signature of its owner's either. An operator does not make an
+  offer for an invalid one (DEP-10 §Depth, "Whom an offer may name"). A wallet that asked for such an offer, got it
+  from an operator that should have refused, and paid it, has no proof and is not paid out of a
+  confiscation: it depends on the operator to send the coins back. That harms only the one who chose the
+  descriptor, or who pays an offer somebody else chose it for, so a payer SHOULD check it before paying.
 
 A key with no seat proves nothing: anyone can make a key, an offer, and a payment to itself. A verifier
 that does not hold the ledger's chain from sequence 0 reaches no verdict. A verifier SHOULD make these
