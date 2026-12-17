@@ -78,6 +78,8 @@ The transfer_id is derived deterministically from the lock signing message:
 
 This ensures uniqueness and allows the sender to compute the transfer_id before submitting.
 
+**One lock for an id.** A pending `TransferLock`, `InvoiceLock`, `OnchainLock` or `ExitRequest` is known by one id alone: `transfer_id`, `payment_id`, `withdrawal_id`, or the hash of the request. The first three are whatever the depositor signed, and every reader of the ledger sees them. An operator MUST NOT build, and a member MUST NOT cosign, an operation that opens such an entry under an id that an entry of the same kind holds at that moment, whoever signed either; in a `Batch`, each operation is judged after those before it. The refusal reads `PendingIdTaken: <id field> <id> is pending already, locked from deposit <deposit_id>`, hex in lowercase, so that a wallet can tell its own earlier request (its own deposit: it went through) from somebody else's lock (pick another id). An id whose entry has ended may be used again. No ruleset up to v9 makes such an update non-conforming: where the operator and enough of its members sign one, the later entry replaces the earlier, and what the earlier one locked stays locked. (Found 2026-12-17: anyone could do that to anyone's pending lock, for 1 msat.) Vector: `pending_ids.json`.
+
 ## State Machine
 
 ```
