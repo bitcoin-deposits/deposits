@@ -76,7 +76,11 @@ The transfer_id is derived deterministically from the lock signing message:
     signing_message = transfer_lock_signing_message(nonce, src, dst, amount, fee, script, timeout)
     transfer_id = SHA256(signing_message)
 
-This ensures uniqueness and allows the sender to compute the transfer_id before submitting.
+This allows the sender to compute the transfer_id before submitting. No implementation checks it: whatever the sender signed is the lock's id, so it does not ensure that ids differ.
+
+**One lock for an id.** A pending `TransferLock`, `InvoiceLock`, `OnchainLock` or `ExitRequest` is known by one id alone: `transfer_id`, `payment_id`, `withdrawal_id`, or the hash of the request. The first three are whatever the depositor signed, and every reader of the ledger sees them. An operator MUST NOT build, and a member MUST NOT cosign, an operation that opens such an entry under an id that an entry of the same kind holds at that moment, whoever signed either; in a `Batch`, each operation is judged after those before it. The refusal reads `PendingIdTaken: <id field> <id> is pending already, locked from deposit <deposit_id>`, hex in lowercase, so that a wallet can tell its own earlier request (its own deposit: it went through) from somebody else's lock (pick another id). An id whose entry has ended may be used again. No ruleset up to v9 makes such an update non-conforming: where the operator and enough of its members sign one, the later entry replaces the earlier, and what the earlier one locked stays locked. (Found 2026-12-17: anyone could do that to anyone's pending lock, for 1 msat.) Nor may an `InvoiceLock` name a payment hash that was paid already: DEP-10 §Operator-direct pay. Vector for both: `pending_ids.json`.
+
+**Under `confirmed-vault-v10`** (draft, waits for its ruling: cl-deposits `docs/RULINGS.md`, decision 41) an update that opens a pending entry under an id that an entry of the same kind holds in the state before it is non-conforming, `PendingIdTaken`, and a `NonConformingUpdate` (DEP-06) once committed, whoever signed the two. In a `Batch` each operation is judged on the state the ones before it left. It is judged under the ledger's active ruleset before the carrying update, so nothing recorded under an earlier ruleset is judged by it. That a payment hash was *paid* before (`PaymentIdPaid`) stays a ground to refuse a cosignature, not to convict: the ledger's state does not keep paid hashes.
 
 ## State Machine
 

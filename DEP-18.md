@@ -88,7 +88,7 @@ It changes one reading of an older rule. Under this ruleset a yield followed by 
 the draft's rules as written here. The reference implementations register it and declare it on
 their development branches, so its rules can be built and tested against ledgers that name it, but
 no policy names it (§operator policy stops at `yield-evidence-v9`). Advertising is a promise (§version
-negotiation), so a release MUST NOT declare `confirmed-vault-v10` until it enforces all four rules.
+negotiation), so a release MUST NOT declare `confirmed-vault-v10` until it enforces all its rules.
 
 `confirmed-vault-v10` is `yield-evidence-v9`'s rules plus the four rulings of 2026-12-16 (cl-deposits
 `docs/CHAOS.md`, "Protocol rulings, Dec 16 2026"). It is in the `cltv-offset-v2` family, so a ledger
@@ -102,9 +102,10 @@ move. Each rule has its own flag in both implementations (cl-deposits `ruleset-r
 | 2 | **an armer that signs two conflicting arms is excluded from that dispute's lottery**; of other siblings on a fork the lowest operator digest counts; signing two siblings is an `Equivocation` by the fork's author | [dep-03](DEP-03.md) §"Siblings on a fork"; [dep-06](DEP-06.md) §Proof Construction, "A fork author's equivocation" | the ruleset at the dispute's fork point | `:canonical-arms` / `ruleset_canonical_arms` |
 | 3 | **a rotation takes effect only once a rung of it confirms**: vault, quorum, expiry, ruleset and settlement wait for the `RotationConfirm` (disc 48); until then the effective ones stay in force | [dep-05](DEP-05.md) §When a rotation takes effect; [dep-02](DEP-02.md) disc 48, TLVs 376–382; [dep-03](DEP-03.md) §Fee ladder, §Rotation ordering; [dep-20](DEP-20.md) §3 | the ledger's active ruleset before the rotating `QuorumBegin` | `:confirmed-rotation` / `ruleset_confirmed_rotation` |
 | 4 | **a yield's `lost_to` is judged by the claim's own witness**, as an acquire's author is | [dep-06](DEP-06.md) "What a yield must say", reason 1 | the ruleset at the dispute's fork point | `:yield-claim-witness` / `ruleset_yield_claim_witness` |
+| 5 | **one pending lock for an id**: a second `TransferLock`, `InvoiceLock`, `OnchainLock` or `ExitRequest` under an id that is pending is non-conforming (waits for its ruling, decision 41) | [dep-09](DEP-09.md) §Transfer ID | the ledger's active ruleset before the carrying update | `:one-pending-id` / `ruleset_one_pending_id` |
 
 Rules 2 and 4 convict, or void a yield, only on a dispute whose fork point is under this ruleset.
-Rule 1 judges only operations carried after the ledger moved to it. Rule 3 changes how a rotation
+Rules 1 and 5 judge only operations carried after the ledger moved to it. Rule 3 changes how a rotation
 recorded under it applies, so a ledger's history up to its move replays exactly as before.
 
 **Moving to it.** A `QuorumBegin` that names `confirmed-vault-v10` on a ledger still under an earlier
