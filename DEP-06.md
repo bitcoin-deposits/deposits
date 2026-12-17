@@ -459,6 +459,32 @@ counts. One without the tag, or with a wrong one, is worth the same once the sec
 signer that tags its answers right never depends on that. Each part of an answer sent in parts is an answer
 and carries the tag. Vector: `challenge_answer_tags.json`.
 
+**A judge reads the ledger below the dispute to the end, or reaches no verdict.** A confiscation is rebuilt
+from every update of the ledger up to the dispute's fork point, and from what each disputant signed between its
+`DisputeEnter` and its arm. With one of those missing it does not rebuild. "No confiscation" then accuses its
+honest signers, and no other check catches it. So a judge MUST NOT find a spend to be no confiscation while it
+knows that it lacks one of them, whatever kept it: a relay that gave a page of its newest events, that timed out,
+failed or closed the request, or the judge's own limit on what it reads. It has no verdict (§Judging a proof, *No
+verdict*), judges the spend again later, and SHOULD go on reading where it stopped: a limit on one call is no
+limit on the ledger. A spend that does rebuild from what it has is excused all the same. What it lacks:
+
+- With no replica of the ledger, any sequence of its chain (each custodian's part of it) from 0 up to the higher
+  of two: the one at which custody last moved, and the highest `last_valid_sequence` named in the dispute by a
+  seated member's `DisputeEnter`. An entry does not count here when the judge holds the update it chains to and
+  that update is not on the ledger's chain. An entry of anyone else does not count: anyone can name a sequence that is not there.
+- With a replica, any sequence below the last one it has of that chain. Past it the chain ends once the relays have
+  finished and have nothing of a custodian's there: else one member could hold off every verdict by naming a number.
+- Any sequence between two updates of one fork, until the relays have finished and do not have it. A fork holds
+  operations of any kind there (its disputant seats a quorum of its own), so a read by operation misses them.
+
+Everyone's updates stand under one ledger tag, so a judge SHOULD ask for the dispute's own operations first (`t`),
+then for the rest by sequence (`n`), the custodians' and the disputants' by name before anybody else's, and for
+fewer sequences at once where strangers crowd the answer. It SHOULD log the first sequence it lacks. A node SHOULD
+NOT take an update's absence from such a read for the end of the chain because strangers' updates are there, nor
+its presence from anyone but a custodian. Vector: `judge_lacks.json`. (Found 2026-12-17 on regtest's record, read
+500 events at a time as real relays give them: of ten honest confiscations on long ledgers both implementations
+found six to be none, and had no verdict on four.)
+
 **A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
 accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
 away too, whatever a stranger heaps on top of them.
