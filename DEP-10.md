@@ -2,31 +2,59 @@
 
 ## Abstract
 
-This document specifies how deposits receive and send funds through on-chain transactions and lightning payments. On-chain funding offers are operator-created and quorum-cosigned. Lightning connectivity is a peer-provided bridging service: any deposit holder with a Lightning node can bridge BOLT-11 payments to and from the ledger using standard transfer locks, atomically and without trust. A legacy operator-mediated receive path remains for permanently-offline wallets.
+This document specifies how deposits receive and send funds through on-chain transactions and lightning payments. On-chain funding offers are operator-signed and quorum-cosigned. Lightning connectivity is a peer-provided bridging service: any deposit holder with a Lightning node can bridge BOLT-11 payments to and from the ledger using standard transfer locks, atomically and without trust. A legacy operator-mediated receive path remains for permanently-offline wallets.
 
 ## On-chain Funding
 
 ### Offers
 
-An operator creates a funding offer for a deposit: a bitcoin address where funds can be sent, with a deadline block and amount range. After quorum establishment, offers are co-signed by a quorum member using BIP-340 tagged hashing:
+An operator creates a funding offer for a deposit: a bitcoin address where funds can be sent, with a deadline block and amount range. The operator signs it, and after quorum establishment a quorum member cosigns it, both BIP-340 over tagged hashes:
 
-    tag = SHA256("deposits/offer_cosign")
-    data = ledger_id || offer_id || deposit_id || operator_x_only || len(address) || address || deadline_block_le32
-    digest = SHA256(tag || tag || data || member_ledger_hash)
+    tag = SHA256("deposits/offer/v2")
+    offer_digest = SHA256(tag || tag || ledger_id || offer_id || deposit_id || len(address) || address
+                          || deadline_block_le32 || min_sats_le64 || max_sats_le64)
 
-where `ledger_id` is the 64-character lowercase hex text (ASCII), `deposit_id` the 16 raw bytes of
-the deposit the offer funds (so the cosigned offer names its owner: a proven-uncredited payment is
+    tag = SHA256("deposits/offer_cosign/v2")
+    cosign_digest = SHA256(tag || tag || offer_digest || operator_x_only || operator_signature || member_ledger_hash)
+
+where `ledger_id` is the 64-character lowercase hex text (ASCII), `offer_id` 32 raw bytes of the
+operator's choosing, `deposit_id` the 16 raw bytes of
+the deposit the offer funds (so the offer names its owner: a proven-uncredited payment is
 owed to that deposit, DEP-06 §Confiscation obligations), `len(address)` one byte and `address` the
-address text (ASCII). The request is `cosign_offer` with `offer_id`, `deposit_id` (hex),
-`operator_id`, `funding_address` and `deadline_block`; the member answers `signature_hex`,
-`cosigner_pubkey` and `member_ledger_hash_hex`. Since a `deposit_id` is the hash of its descriptor,
+address text (ASCII). The member signs the operator's statement and its signature, so both name one
+set of terms. Since a `deposit_id` is the hash of its descriptor,
 uncredited-payment evidence carries the descriptor and verifiers check it hashes to the bound
-`deposit_id`.
+`deposit_id`. Vector: `signed_offer.json`.
+
+The request is `cosign_offer` with `offer_id`, `deposit_id` (hex), `operator_id`, `funding_address`,
+`deadline_block`, `min_sats`, `max_sats` and `operator_signature` (hex); the member answers
+`signature_hex`, `cosigner_pubkey` and `member_ledger_hash_hex`. The answer to `make_offer` is the
+request's fields and, once there is a quorum, `cosigner_pubkey`, `cosigner_ledger_hash` and
+`cosign_signature`.
+
+*Whose signature.* The operator's is by the key that operates the ledger, the one its chain ends with
+(DEP-02, DEP-03): no delegate (DEP-04) can make an offer. A leaked delegate key can answer wallets and
+ask members, and so withhold or repeat an offer the operator did make; it cannot make one a member
+cosigns or a wallet pays.
+
+*An offer the operator did not sign is not its offer.* It is never evidence against it (DEP-06 §The
+offer), whoever cosigned it.
 
 A member MUST sign an offer, and likewise an invoice (`cosign_invoice`), only for the ledger's current
-operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. Its signature
+operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. It MUST verify the operator's signature on an
+offer first, whoever sends the request, and refuse one whose `min_sats` is above its `max_sats`. Its signature
 proves a debt of the operator's: given to anyone who asks, it lets a stranger name an address or a
 payment hash of its own and accuse an honest operator of not crediting it.
+
+**Before it pays.** A wallet MUST NOT pay an offer's address, nor show it to be paid, unless
+
+- `operator_id` is the operator that the ledger's verified chain ends with, and `operator_signature` is
+  that key's over the offer: this ledger, this address, and the deposit it asked the offer for;
+- the range covers what it asked: `min_sats` no more than its minimum, `max_sats` no less than its maximum.
+  What it pays below the minimum, or in excess of the maximum, it may lose;
+- `deadline_block` is above the signed height of the ledger's latest update;
+- where the ledger has a quorum, a seated member's cosignature over the same offer verifies. Without a quorum
+  there is nobody to cosign: the offer is its operator's word, and the wallet says so.
 
 **Completion.** A wallet (or anyone) names the payment with `complete_offer` (`offer_id`, `txid`,
 `vout`). The operator MUST credit it if output `vout` of `txid` pays the offer's `funding_address`
@@ -44,8 +72,9 @@ not show that a completion was sent, nor what the operator has since made of the
   state.
 - The operator MUST credit such an output within the ledger's `service_response_blocks` of its
   confirmation whether or not anyone names it. It therefore watches the address of every offer it has
-  had cosigned, and keeps the offer across restarts, until the deadline has passed and its chain can
-  show no further payment confirmed by it.
+  signed, and keeps the offer across restarts, from before its signature leaves it until the deadline has passed and its chain can
+  show no further payment confirmed by it. Whether a member answered does not matter: any member it
+  ever seats can cosign an offer whose signature it has seen.
 - An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
   its deadline. Only the deadline ends an offer.
 - Once means once however the payment reaches the operator. A named completion, the watch and any
@@ -67,7 +96,7 @@ one transaction; cl-deposits kept offers in memory, so after a restart a complet
 offer, and watched no address. In each case an honest operator left a real payment uncredited and the
 proof of it was true.)
 
-The wallet retains the offer, cosignature, and co-signer pubkey as evidence. If the operator does not credit the deposit after sufficient confirmations, this evidence is used to construct a fraud proof (see DEP-06).
+The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit after sufficient confirmations, this evidence is used to construct a fraud proof (see DEP-06).
 
 ### Credit (disc 35)
 
@@ -105,10 +134,12 @@ The flow is a standard cross-domain HTLC with the deposits ledger as the final h
     - `amount = X`
     - `fee = transfer_fee` — the standard `TransferFeeSchedule` cost paid to `fees_accumulated`
     - `completion_script = "sha256(H_hex)"`
-    - `timeout_height = T_ledger = htlc_expiry_height − Δ`, where `htlc_expiry_height` is the earliest CLTV among the held HTLCs and Δ is the bridge's scrape-reveal-and-settle margin (default 6 blocks)
+    - `timeout_height = T_ledger = htlc_expiry_height − Δ`, where `htlc_expiry_height` is the height at which the bridge's node lets the HTLCs go (their earliest CLTV expiry less what the node keeps for itself, see §"Hold windows") and Δ is the bridge's scrape-reveal-and-settle margin (default 6 blocks). The operation's own `expiry` is no later than `T_ledger`: an operator that held the lock back and recorded it once the HTLC was gone would have it completed at the bridge's cost
    The bridge attaches the BOLT-11 and the observed `htlc_expiry_height` as auxiliary data in the cosignature request, so cosigners can verify the timeout ordering on its behalf alongside the standard `TransferLock` conformance rules (see §"Bridge cosigner rules" below).
+   **One lock per hash.** The one preimage opens every lock behind `H`, so a second lock for the same HTLC is a second payment. The bridge writes the signed `TransferLock` to disk before it sends it, and when no answer comes sends that same operation again (DEP-17: an operator that has it answers as it did), never a new one under a new `transfer_id`.
 4. **Claim.** Wallet observes the cosigned `TransferLock` on the relay, verifies the timeout margin and the script, appends `TransferComplete` with a script witness revealing `r`. Cosigned, applied; balance credited to the wallet's deposit (`X`). The preimage is now public on the relay, inside a quorum-attested record.
-5. **Upstream settlement.** Bridge's daemon scrapes `r` off its own Kind 9100 stream, hands it to its LN node, settles the inbound HTLC, claims `X + service_fee + transfer_fee`. The `Δ` margin guarantees the bridge has time to do so even if the wallet revealed `r` at the last block of `T_ledger` — same CLTV-delta discipline as any LN routing hop. The bridge has now exchanged its on-ledger deposit balance of `X + transfer_fee` (debited from its deposit at TransferLock time) for `X + service_fee + transfer_fee` on Lightning, netting `service_fee` minus its LN-side routing costs.
+5. **Upstream settlement.** Bridge's daemon reads `r` off the ledger's verified chain, writes it to disk, hands it to its LN node, settles the inbound HTLC, claims `X + service_fee + transfer_fee`. The `Δ` margin guarantees the bridge has time to do so even if the wallet revealed `r` at the last block of `T_ledger` — same CLTV-delta discipline as any LN routing hop. The bridge has now exchanged its on-ledger deposit balance of `X + transfer_fee` (debited from its deposit at TransferLock time) for `X + service_fee + transfer_fee` on Lightning, netting `service_fee` minus its LN-side routing costs.
+6. **Timeout.** If the wallet does not reveal, the operator appends `TransferFail` at `T_ledger` and the bridge, seeing it on the ledger's verified chain, cancels the hold invoice, returning the HTLC to its payer. The bridge cancels on the `TransferFail`, not on the height: a `TransferComplete` is valid until the fail is appended (DEP-09), and a bridge that cancelled first would pay a late completion on the ledger with nothing from Lightning. Until then it keeps the HTLC and settles on a late reveal; at the HTLC's own expiry its node releases it regardless. A settle that fails is retried until it lands or the node no longer holds the HTLC.
 
 **Why this is atomic.** The bridge's only path to the upstream money runs through a cosigned, claimable credit existing on the ledger first. The bridge cannot collect upstream without `r` being public, and `r` cannot become public except through a quorum-cosigned credit to the wallet's deposit. The order of operations is enforced by the hash, not by deterrence. The wallet's recourse for theft is structural ("the bridge can't claim without crediting me") rather than evidentiary ("they claimed but didn't credit, here's the preimage"). The `Uncredited Lightning` fraud proof remains in the codec for legacy InvoiceCredit-based receives but the bridge flow doesn't produce them.
 
@@ -128,7 +159,8 @@ Consequences:
 
 - **The wallet's reveal window is short** — minutes to hours, not days. An LDK-backed bridge gives roughly 18 blocks (~3 hours). This is acceptable *because the HTLC-bridge premise is an online receive*: the wallet initiated the flow and is waiting to reveal. Permanently-offline receive stays on the legacy path (§"Offline receive").
 - **Bridges SHOULD advertise their typical hold window** (`receive.hold_window_blocks` in the Kind 39104 ad — DEP-04) so wallets can pick a bridge whose window matches their reveal latency. A wallet on a slow connection should prefer an LND/CLN bridge over an LDK one.
-- **Δ is small.** The bridge's margin between `T_ledger` and the HTLC expiry only needs to cover scraping `r` off the relay and submitting the LN-side settle — single-digit blocks. Default 6. It is NOT the courier's 144-block `timeout_margin_blocks`: a courier sets both legs' timeouts and pays for safety with wall-clock; a bridge inherits LN's hold physics, and a 144-block margin would leave a negative lock window on every measured backend.
+- **A node lets go before the HTLC expires.** LND cancels an accepted hold invoice `invoices.holdexpirydelta` blocks before its HTLC's expiry (12 by default, 18 from v0.21), CLN's hold plugin `hold-expiry-deadline` blocks before (3 by default); LDK's `claim_deadline` already allows for it. A reveal after that height is on the ledger and settles nothing, so `T_ledger` is counted back from that height and not from the CLTV expiry. A bridge whose node does not say until when it holds an HTLC makes no lock; nor does one that finds too few blocks left for the wallet to reveal in (default 6): it returns the HTLC.
+- **Δ is small.** The bridge's margin between `T_ledger` and the height its node lets the HTLC go only needs to cover scraping `r` off the relay and submitting the LN-side settle — single-digit blocks. Default 6. It is NOT the courier's 144-block `timeout_margin_blocks`: a courier sets both legs' timeouts and pays for safety with wall-clock; a bridge inherits LN's hold physics, and a 144-block margin would leave a negative lock window on every measured backend.
 
 ### Pay
 
@@ -139,12 +171,16 @@ A wallet hands a bridge an external BOLT-11 to pay. The bridge takes on the LN r
     - `amount = invoice_amount + service_fee`
     - `fee = transfer_fee` — the standard `TransferFeeSchedule` cost
     - `completion_script = "sha256(H_hex)"` where `H` is the BOLT-11's `payment_hash`
-    - `timeout_height = T_ledger`, chosen by the wallet to give the bridge a reasonable pay-and-claim window (bridges advertise their minimum window in the Kind 39104 ad; a bridge SHOULD ignore locks whose window is shorter). Note the asymmetry with receive: there is **no** cross-domain CLTV-ordering constraint here. A BOLT-11's `min_final_cltv_expiry` is a relative final-hop delta and its expiry is a wall-clock timestamp — neither maps onto a ledger-height bound. If the bridge pays the payee but fails to claim before `T_ledger`, the wallet is refunded AND the payee was paid; the loss is entirely the bridge's, and the bridge protects itself by refusing short windows and claiming promptly.
+    - `timeout_height = T_ledger`, chosen by the wallet to give the bridge a reasonable pay-and-claim window (bridges advertise their minimum window in the Kind 39104 ad; a bridge SHOULD ignore locks whose window is shorter). The invoice itself sets no ledger-height bound (its `min_final_cltv_expiry` is a relative final-hop delta, its expiry a wall-clock time), but the bridge's own outgoing HTLC does: a payee can hold it for as long as the route's timelocks run, and if it settles after `T_ledger` the wallet is refunded AND the payee was paid, the loss entirely the bridge's. A payee that is the wallet (a hold invoice) can do that at will. So the bridge MUST send the payment with the route's total timelock ending before `T_ledger` less a margin (default 18 blocks; LND `cltv_limit`, CLN `maxdelay`), so that the preimage or the failure is known while the lock can still be claimed. (An HTLC unresolved at its expiry is resolved on chain, and until the commitment and the timeout transaction have both confirmed the payee can still take it: BOLT 2 allows 2 blocks of grace, 12 for a confirmation and 2 for a reorganisation.) It MUST NOT pay through a backend that cannot bound the timelock, or into a window that leaves a route no room; the bridge therefore asks, in the quote's `min_lock_window_blocks`, for a window that fits the invoice (default: the invoice's final delta + 3, 80 for the route, and the margin), and wallets size `T_ledger` by it.
    No new fields. The wallet's authorization signature satisfies the wallet's deposit descriptor (standard TransferLock witness).
-3. **Pay and reveal.** Bridge's daemon hands the BOLT-11 to LDK with whatever routing-fee cap the bridge chose to give itself. On success, LDK returns the preimage `r`. The bridge appends `TransferComplete` with the script witness revealing `r`. The lock resolves; the bridge's deposit receives `invoice_amount + service_fee` (less `transfer_fee` which goes to `fees_accumulated`). The bridge's net: `service_fee − actual_routing_fee_msats` retained on the deposit ledger side.
+3. **Pay and reveal.** Bridge's daemon hands the BOLT-11 to its Lightning node with the timelock bound of step 2 and a routing-fee cap no higher than its `service_fee` (a node's own default may be far above it, 5% of the amount on LND, and a payee with a channel in the route collects the difference), then follows the payment on the node's own record until it gives the preimage `r` or a definitive failure: its own request timing out, or any elapsed time, ends nothing. With `r` it claims, and retries the claim until the ledger's chain shows the lock completed or refunded. The bridge appends `TransferComplete` with the script witness revealing `r`. The lock resolves; the bridge's deposit receives `invoice_amount + service_fee` (less `transfer_fee` which goes to `fees_accumulated`). The bridge's net: `service_fee − actual_routing_fee_msats` retained on the deposit ledger side.
 4. **Failure paths.**
     - **No route fits.** Bridge gives up before revealing, never produces a TransferComplete. The lock times out at `T_ledger` and resolves via `TransferFail`; per DEP-07 §"Fee on Failure" the wallet's deposit recovers `amount` plus the proportional fee portion, with only the fixed portion (`fixed_msats`) staying with the operator. The bridge ate the routing-probe work for no margin; wallets SHOULD deprioritize bridges with high failure rates.
     - **Bridge griefs.** Bridge reveals a preimage that doesn't match `H` (impossible to satisfy the `sha256(H)` lock), or accepts the lock and never attempts the payment. Same outcome as "no route fits" — lock times out, wallet recovers, bridge wasted its own deposit liquidity and reputation. Repeated grief is the bridge's market exit.
+
+**What a bridge acts on.** The same as a wallet (DEP-02 "A reader without a replica"): the ledger's verified chain. A `TransferLock`, `TransferComplete` or `TransferFail` under the ledger's tag that is not on that chain is absent to it, and the answer to its own request decides nothing (DEP-04: anyone can answer under a public id). A bridge that paid against a lock a stranger signed, or cancelled a hold invoice on a stranger's `TransferFail`, paid for nothing.
+
+**One pay per hash.** A quote serves one lock. While a payment for `H` is out, or was made, the bridge quotes no invoice and takes up no lock for `H`, and it claims no lock with the preimage of a payment it did not make for that lock. It writes down that a payment may be out before it sends it, and sends none it cannot write down. A wallet does not lock twice for one invoice while its first lock is open: the preimage that claims one claims both.
 
 The wallet's commitment is the locked `amount`; the bridge's risk is its own routing exposure. There's no on-ledger quote signature, no operator-mediated cosigner rule for the spread — the bridge sets a price, the wallet either accepts it or picks a different bridge.
 
@@ -159,7 +195,7 @@ A depositor can also ask its own operator to pay an external BOLT-11 directly �
 0. **Quote (pre-flight).** The wallet SHOULD first send `quote_invoice` to the operator (DEP-04 §"quote_invoice" — Operator-led variant) with the BOLT-11. The operator runs a real routing-fee estimate against its LN node (no HTLCs sent) and returns `routing_estimate + margin`. The wallet sizes the `fee` budget from `total_fee_msats` plus a safety buffer. The quote is advisory; if it's skipped or unanswered the wallet falls back to a heuristic budget (the cap in step 3 still bounds the spend).
 1. **Fund.** The wallet emits an `InvoiceLock` carrying `amount = invoice_amount` and a `fee` budget (DEP-02 tag 221) on top — the LN routing reserve plus the operator's margin. The wallet signs `fee` into the dep-16 operation preimage so the operator cannot inflate it (a legacy lock with no `fee` is the pre-fee amount-only behavior). The lock reserves `amount + fee` from the deposit.
 2. **Validate.** The operator MUST reject the request if the deposit can't cover `amount + fee`, or if `fee` is below the operator's advertised minimum (`invoice_fee_bps × amount`, DEP-04). The wallet is thus *required* to include more than the invoice amount — a bare-amount request is refused.
-3. **Pay under cap.** The operator pays the BOLT-11 with its LN routing fee capped at `fee`. Because the cap equals the depositor's budget, the operator never spends more routing than was locked: a payment that can't route under the cap simply fails.
+3. **Pay under cap.** The operator pays the BOLT-11 with its LN routing fee capped at `fee`, and, where its node can bound a payment's timelock, with the route's total timelock ending before the lock's `timeout_height` less a margin (default 6 blocks), so that a held payment does not keep the depositor's funds locked past it. Such an operator sets `timeout_height` far enough out to leave a route room (default: the invoice's expiry plus 432 blocks, within the quorum's cap). Because the cap equals the depositor's budget, the operator never spends more routing than was locked: a payment that can't route under the cap simply fails.
 4. **Resolve.** `InvoiceFulfill` and `InvoiceFail` must name an open `InvoiceLock` of the same deposit (by `payment_id`); a fulfil must carry that lock's exact `amount` and a `preimage` whose SHA256 is the `payment_id`. Members and replicas check both, since no depositor signs them. On success the operator commits `InvoiceFulfill`; the deposit is debited `amount + fee`, the `amount` having left over Lightning and the `fee` landing in `fees_accumulated`. The operator's net is `fee − actual_routing_fee` (keep-the-spread). On failure (`InvoiceFail`) the full `amount + fee` is released and only `fixed_msats` (the dust fee) is kept — the depositor is made whole minus dust (DEP-07 §"Fee on Failure").
 5. **When the lock is released.** The operator commits `InvoiceFail` only on a definitive failure of that payment hash on its Lightning node's record: the node reports the payment failed, with nothing still out. None of these is a failure, and none of them releases the lock:
     - the operator's own request to its node timing out or erroring (a pay call blocks for as long as the payee holds the HTLC, and a dropped connection says nothing of what the node did);
@@ -220,7 +256,7 @@ Wallets SHOULD prefer the HTLC-bridge model when they can be online during recei
 
 ## Evidence Retention
 
-Wallets retain co-signed offers and (legacy-deterrence-mode) invoices until the corresponding credit appears on the ledger or the deadline expires. Without this evidence, fraud cannot be proven for the paths that rely on evidence:
+Wallets retain signed and co-signed offers and (legacy-deterrence-mode) invoices until the corresponding credit appears on the ledger or the deadline expires. Without this evidence, fraud cannot be proven for the paths that rely on evidence:
 
 - **On-chain**: if the offer's deadline block passes with sufficient confirmations but no credit, the wallet constructs a fraud proof autonomously (see DEP-06).
 - **Lightning, HTLC-bridge mode**: no evidence retention required. The bridge is atomic by construction — if the operator received an upstream HTLC matching a wallet-held preimage and the on-ledger `TransferLock` never appeared, the operator's upstream HTLC simply times out and the payer is refunded. There's nothing to prove because there's no theft path.

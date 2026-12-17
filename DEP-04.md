@@ -244,7 +244,7 @@ The delegate key is held in process by the daemon and persisted under the daemon
 **Who may ask.** Every action a node answers has a class, and a node MUST refuse an action it has not classified.
 
 - *The operator's word.* Actions that credit a deposit without evidence of a payment, change the quorum, open, drop or advertise a ledger, or move the operator's funds: only the operator's key or an admin it has authorised. Anyone can send a signed event again, so a node MUST act on one such request (one event id) at most once, across restarts, and MUST refuse one signed more than a bounded time ago (deposits-rust: 600 seconds, either way). cl-deposits takes none of these from the relay.
-- *The ledger's operator, asking its quorum.* `cosign_offer` and `cosign_invoice` carry nothing the operator signed, and the answer is evidence of the operator's debt (DEP-06, DEP-10). A member MUST answer only the ledger's current operator: the sender is its key, or the request carries `["v", <operator's x-only key>]` and `["va", <sig>]`, where `sig` is the operator key's BIP-340 signature of `SHA256("nostr301:" || sender's x-only hex)`, the attestation of §Subkeys. A daemon that sends with a delegate key attaches both. `cosign_update` needs neither: the update it asks about carries the operator's signature.
+- *The ledger's operator, asking its quorum.* `cosign_invoice` carries nothing the operator signed, `cosign_offer` the operator's signature on the offer, which the member verifies too and no delegate can make (DEP-10). The answer is evidence of the operator's debt (DEP-06, DEP-10). A member MUST answer only the ledger's current operator: the sender is its key, or the request carries `["v", <operator's x-only key>]` and `["va", <sig>]`, where `sig` is the operator key's BIP-340 signature of `SHA256("nostr301:" || sender's x-only hex)`, the attestation of §Subkeys. A daemon that sends with a delegate key attaches both. `cosign_update` needs neither: the update it asks about carries the operator's signature.
 - *A depositor.* Operations that spend or move a deposit carry its witness, bound to one use (DEP-17), whoever sends them.
 - *Anyone, on evidence.* A member asked to sign a transaction rebuilds it from the ledger's history and signs only its own rebuild. It MUST NOT sign a digest it did not compute.
 - *Anyone.* Reads, and the ways to open and fund a deposit.
@@ -367,7 +367,7 @@ Response:
     "bridge_deposit_id": "<32 hex>",   // lock destination
     "service_fee_msats": 2100,          // bridge margin incl. expected routing
     "quote_expiry_secs": 120,
-    "min_lock_window_blocks": 18        // bridge ignores locks with shorter T_ledger
+    "min_lock_window_blocks": 119       // bridge ignores locks with shorter T_ledger (DEP-10 §Pay)
   }
 }
 ```
