@@ -789,9 +789,9 @@ of disputed funds. *(Implementation status, 2026-11-14: cl-deposits orchestrates
 vectors `dispute_rearm.json` and `dispute_armed_round.json`) and, as a recovery voter, answers
 `lottery_rearm_sign`: it follows the lottery from the confiscation through each re-arm spend,
 rebuilds the next round's lottery and the spend, and signs only a byte-identical one through an
-open tier. It can also arm a later round, propose its spend, reveal and claim in it, but does so only
-with `DEPOSITS_REARM_DRIVE=1` (2026-12-17): as it ships, a lottery left unclaimed in a quorum without a
-cl-deposits voter is not armed again.)*
+open tier. It also arms a later round, proposes its spend, reveals and claims in it, unless
+`DEPOSITS_REARM_DRIVE=0` (2026-12-17). Each implementation signs the other's spend and the one drawn
+makes the same claim in either: vectors `rearm_request.json` and `rearm_request_cl.json`.)*
 
 **The re-arm round, deterministically (draft, 2026-11-05).** Every honest voter must rebuild the
 same recovery spend byte for byte, so the round is fixed by public state alone:
