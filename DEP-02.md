@@ -58,7 +58,9 @@ single-cosignature format) are retired; decoders MUST reject them.
 
 The highest `sequence_number` is 2^64 - 2: decoders MUST reject an update at 2^64 - 1, whoever signed
 it. No update can follow one there, and a reader that computes the next sequence would leave the
-range (2026-12-17). Nothing a reader does may take work in proportion to a `sequence_number`: anyone
+range (2026-12-17). The same holds where an operation names a sequence: decoders MUST reject one whose
+`last_valid_sequence` (DisputeEnter) or `sequence_number` (InvoiceCredit, InvoiceLock, InvoiceFail,
+InvoiceFulfill) is 2^64 - 1, since no update stands there. Nothing a reader does may take work in proportion to a `sequence_number`: anyone
 signs an update at any of them. Vector: `sequence_bounds.json`.
 
 ### Block height and hash
