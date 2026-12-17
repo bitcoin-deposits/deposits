@@ -225,7 +225,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 
 **The operator key** (`operator_pubkey`) is the trust anchor. It signs:
 - The advertisement's outer Nostr event signature (Kind 39100)
-- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content)
+- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content), and the outer Nostr event signature of the node's own updates, challenge answers and arm manifests (Kind 9112; §Wallet trust path, step 1)
 - Cosignatures on other operators' ledgers (when this operator is a quorum member)
 - Invoice cosignatures (the operator's half of a co-signed BOLT11 attestation)
 - DEP-04 subkey attestations
@@ -233,7 +233,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 In a deployment running `deposits-signer` (out-of-process signer holding the operator seed), this key never leaves the signer. The daemon talks to the signer over a local Unix socket and receives BIP-340 signatures back over the wire.
 
 **The delegate key** (`delegate_pubkey`) is the daemon's per-host Nostr identity. It signs:
-- Kind 9100 ledger update events (outer Nostr event signature only — the inner `operator_signature` is still signed by the operator key)
+- Kind 9100 events that carry another operator's update, when the daemon passes one on (outer Nostr event signature only)
 - All Nostr-layer DM envelopes (NIP-04 / NIP-44 encrypt + decrypt; the daemon decrypts inbound DMs to its delegate npub)
 - Gift-wrap envelopes (Kind 1059 outer)
 
