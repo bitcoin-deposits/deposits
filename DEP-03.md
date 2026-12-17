@@ -654,6 +654,15 @@ A member that has an entry dated at or below the tip has had its wait; a strange
 that adds nothing, are not waited for. Vector: `entry_ahead.json`. What stays possible is
 a reorganisation deep enough to confirm the spend below the height of an arm it counted.
 
+*Everything a member signed is read (2026-12-17).* A judge reads every authentic update of the dispute,
+whatever a replica would make of it: also a `DisputeEnter` dated below the update it follows, which is
+non-conforming (DEP-02) and which a replica may refuse. A builder and a voter MUST read the same: what
+their replica refused, and what a member signed on an earlier fork of its own. Otherwise one such entry
+has two implementations start the dispute at different updates, and neither signs what the other
+proposes. It counts for the fork point as any entry does; whether its arm is in the lottery is a matter
+of its ground (§Grounded arms). Vectors: `confiscation_backdated_entry.json` and
+`confiscation_backdated_entry_cl.json`.
+
 *Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
 `dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
 from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
