@@ -423,6 +423,26 @@ carries only the dispute's updates, without the base chain, and proved an honest
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
+**A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
+accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
+that key's name, apart from everyone else's, and know that the relay finished. Where it did not, the judge
+cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key's answers **to
+the spend it judges**, at no less than the newest 64 or 16 MB (the largest answer on record is 98 kB): what
+a key publishes past that is its own loss, and holds off no verdict on it. A bound over all the key's
+answers for the ledger is not enough: anyone can challenge an honest signer over 70 old spends, and its 70
+honest answers would bury the one that matters. An answer therefore carries the spend's `txid`, as its
+content writes it, in a tag `x`, and a judge asks for those by key and `x`; it also reads the key's newest
+64 without regard to the tag, for an answer published before this rule. A node need not answer a challenge
+repeated with nothing new to say. What a judge keeps of answers it counts by who **published** them, not by
+who signed the updates in them: anyone can publish an honest signer's own old updates. Answers by anyone
+else it SHOULD read as well; that read may be cut short without holding off a verdict, or any stranger could
+hold off every one. An honest signer's answer is published under its own key. (Found 2026-12-17: 32 large
+answers by a stranger hid an honest signer's from both implementations.)
+
+**A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
+accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
+away too, whatever a stranger heaps on top of them.
+
 **A chain view that is not today's.** A chain backend that is syncing, or stuck, answers every question
 without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
 arming, confiscating and signing a confiscation while its backend reports headers more than one block
