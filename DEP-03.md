@@ -532,7 +532,17 @@ governing `QuorumBegin`, and everything read of the operator's chain past it, is
    `QuorumBegin` before it by hash links, or where a link is not held, of the latest below it that is on
    the chain.
 2. A later `QuorumBegin` beside which more members of the quorum in force entered than on it is not on
-   the disputed chain, whoever cosigned it.
+   the disputed chain, whoever cosigned it. **Only an entry that chains to the update it names says which
+   branch its signer stands on**: its `previous_hash` is an update of the operator's at exactly its
+   `last_valid_sequence`. It stands on the `QuorumBegin` when its hash links pass it, and beside it when
+   they pass another update at that sequence that the quorum in force cosigned as 1. asks. Any other entry
+   is neither on it nor beside it: one appended to its signer's own fork (how both implementations entered
+   again until 2026-12-16), one whose update is not held, one on an update that is the signer's own, that
+   the operator did not sign, or that the quorum did not cosign. Each member counts once on each side, by
+   its x-only key. (Read as beside, an entry of a member whose node was behind dropped the very
+   `QuorumBegin` it named wherever no more had entered on it; and the accused could drop one itself, with
+   an update nobody cosigned and more members than had entered. Vector `entry_chains.txt`. Such an entry
+   is still its signer's counted entry: vector `confiscation_appended_entry.txt`, regtest ledger b19e890e.)
 3. An update not on the chain, and every `DisputeEnter` and later update chained to one, takes no part:
    it seats nobody, governs nothing and names no fork point.
 4. An operator can sign two whole chains before its first quorum, each with a first `QuorumBegin` that its
@@ -675,7 +685,7 @@ Concretely, once the confiscation confirms in block C:
 - A member looking for the landed confiscation starts its search at the dispute's first arm, not at
   E. Arms published after C would otherwise lift the search past the confiscation it is looking for.
 - A `DisputeEnter` whose signed header is above C takes no part in the dispute, as an arm above C
-  does not. It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
+  does not. (Vector `confiscation_entered_after.txt`.) It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
   proof convicts are not in `Accused(grounds)`, and the recovery voters do not change), and it admits
   its author to no later re-arm round. Each disputant's part is through its latest `DisputeEnter` at
   or below C whose `last_valid_sequence` is at or above Q, if it has one, and Q itself is read over
