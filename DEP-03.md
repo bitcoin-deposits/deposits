@@ -500,7 +500,8 @@ set and no single declaration can stall the dispute.
 away (a dispute that went dormant, or was entered on a proof that did not verify); it is no part of
 the current dispute. Let Q be the sequence of the original operator's latest `QuorumBegin` at or
 below the highest `last_valid_sequence` any `DisputeEnter` names: the `QuorumBegin` that created the
-vault being confiscated. A disputant takes part only through its **counted** `DisputeEnter` and the updates on the chain
+vault being confiscated. Only a `QuorumBegin` of the disputed chain counts ("Which `QuorumBegin`
+governs", below). A disputant takes part only through its **counted** `DisputeEnter` and the updates on the chain
 that entry is on, after the entry's fork point (its arms, its `ObligationRecord`s): the chain is
 the disputant's own updates linked by `previous_hash` (each the chain hash of the one before),
 from the first of them (the `DisputeEnter` that forked from the ledger) through every update
@@ -514,6 +515,50 @@ the counted chain, not only the arms: an update it did not fetch between a `Disp
 chain. (Regtest, 2026-12-12: deposits-rust fetched the dispute's updates by operation type, arms but
 not the updates before them, so it found none of its own arms and neither claimed nor yielded a
 lottery it had won. Vector `dispute_scope.txt`, `withheld-link-drops-the-arm`.)
+
+**Which `QuorumBegin` governs** (every ruleset; found 2026-12-16). An operator can sign any update it
+likes, at any sequence, at any time. Read by signer and sequence alone, one `QuorumBegin` the accused
+signed after its confiscation, seating keys of its own, governed the dispute: a key of its own entered on
+it, the honest confiscation no longer rebuilt, and the lapsed challenge convicted its signers. So the
+governing `QuorumBegin`, and everything read of the operator's chain past it, is found so:
+
+1. **Past a `QuorumBegin`, an update of the operator's is on the ledger's chain only if the quorum in
+   force cosigned it**, and "cosigned" means one thing wherever this document asks it: the threshold
+   DEP-05 §Lifecycle sets for that operation at that height, of that `QuorumBegin`'s members.
+   - The height is the update's `block_height`, or the tip if that is lower, or the spend's block once
+     there is one. The threshold falls as the height rises, to none at the last tier, and the height is
+     the signer's own word.
+   - A value-moving operation past `quorum_expiry` has no threshold that is enough: it is not cosigned,
+     whoever signed it.
+   - Members are counted by verified cosignatures, each once, by x-only key: the parity byte of a key on
+     an update is under no signature, and anyone can publish a copy with it flipped.
+   - An update that anyone but a member cosigned as well is not cosigned. A replica refuses it, so a
+     judge that took it would put every honest member on a chain it cannot enter on. (At the last tier no
+     signature is asked for, and none is looked at.)
+
+   The first `QuorumBegin` of an operator or a custodian is on the chain only if a majority of the
+   members it seats cosigned it. The quorum in force is that of the `QuorumBegin` before it by hash
+   links, or where a link is not held, of the latest below it that is on the chain; a custodian's first
+   follows none of an earlier operator's. Vector `cosigned.json`: every kind of operation, tier and count.
+2. A later `QuorumBegin` beside which more members of the quorum in force entered than on it is not on
+   the disputed chain, whoever cosigned it. Only an entry that chains to the update it names says which
+   chain that is. One appended to its signer's own fork (§"Where a dispute starts") is neither on nor
+   beside: read as beside, it dropped the very `QuorumBegin` it named, and with it a recorded
+   confiscation (regtest ledger b19e890e).
+3. An update not on the chain, and every `DisputeEnter` and later update chained to one, takes no part:
+   it seats nobody, governs nothing and names no fork point.
+4. An operator can sign two whole chains before its first quorum, each with a first `QuorumBegin` that its
+   own members cosigned. **A spend of the vault settles which**: the `QuorumBegin` that declares the
+   outpoint spent and whose vault script the witness opens (the leaf and its control block), and among
+   several of those the one most of its own members cosigned, then entered on. A node that holds the
+   ledger reads its own replica's. With neither, the one most of its own members entered on governs, then
+   the later, then the one of lower chain hash.
+
+A reader of any list of updates applies this, whether there is a spend yet or not: a builder, a voter, a
+member about to enter, and a judge. When no `QuorumBegin` in the list is cosigned as 1. asks, nothing is
+dropped. This drops only what no honest quorum signed, and no recorded confiscation changes by it. What
+the operator signed beside the chain is still evidence against it (DEP-06). Vector
+`confiscation_strange_quorum.txt`.
 
 The counted entry is a function of the **set** of the ledger's updates, never of the order a
 member received them in (ruled 2026-11-24; two honest members receive them in different orders).
