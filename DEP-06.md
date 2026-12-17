@@ -267,7 +267,7 @@ could cosign one the operator never made, with a preimage of its own or one that
 strangers gave it, and the other members disputed an honest operator.
 
 **When the payment was known.** A preimage does not say when it was learned, and whoever pays an invoice
-learns it. So the proof's hash, which holds the preimage, must be in an update that
+learns it. So the proof's hash, which holds the preimage, must be in an anchor (below), or in an update that
 
 - is in this ledger's history, at a sequence below `proof_sequence`, signed by the accused;
 - holds the hash as a `TransferLock`'s `transfer_nonce` or a `DeliveryEmbed`'s `request_hash`;
@@ -278,6 +278,32 @@ learns it. So the proof's hash, which holds the preimage, must be in an update t
 The verifier finds that update in the history itself, the lowest signed height if there are several. The
 broadcast does not have to name it, and a broadcast's word for where it is counts for nothing. An
 embedding on another ledger does not count: no rule ties the link from there to a time after it.
+
+**The anchor** (option A; awaits a ruling). A depositor without a balance on the ledger cannot make such an
+update, and an operator may refuse the one who can. So the evidence MAY name a Bitcoin output instead, which
+commits to the proof's hash: `anchor_txid` (internal byte order, hex), `anchor_vout`, `anchor_block_hash` and
+`anchor_path`, an array of hashes (hex), absent when empty. They are no part of `evidence_bytes`: the hash is
+made first and anchored after, and may be anchored again elsewhere.
+
+- *Output.* Its script is `OP_RETURN` and one push of 36 bytes, `"DEP6" ‖ root`: `6a24 44455036 ‖ root`. Its
+  amount and its place in the transaction do not matter, nor does who made or paid for the transaction.
+- *Several proofs in one.* `leaf = tagged_hash("deposits/anchor/leaf", proof_hash)`. Starting from the leaf, each
+  sibling of `anchor_path` gives `tagged_hash("deposits/anchor/node", min ‖ max)` of the node and the sibling, in
+  byte order; the last is `root`. At most 32 siblings. For one proof the path is empty and the root its leaf.
+  Whoever builds a tree pairs the nodes of a level in order and carries an odd last one up as it is; a verifier
+  only follows the path.
+- *Date.* The payment was known at the height of the anchor's block, read from the verifier's own chain. `W` is
+  then `max(service_response_blocks, 12)`: six blocks, so that the anchor is as deep when it convicts as any
+  network asks of a payment (DEP-10 §Depth; nothing the operator signed names the network, so the deepest
+  counts on all), and six to credit the payment.
+- *Reorganisation.* A block that the verifier's chain does not have is no verdict while its tip is below the proof
+  update's height less `W`, and from there on a refusal (§The payment, *No verdict*). The anchor confirms again
+  in another block, or is made again; the proof is then sent with the new block, and has the same hash.
+- An evidence that names an anchor is judged by it alone, also where an embedding would do. A credit is looked for
+  first: a credited payment is refused whether or not the chain answers.
+
+The depositor pays one on-chain fee, or a share of it where somebody anchors for several. It must learn the
+preimage from the payer, and have its anchor confirmed, before the update it cites.
 
 Before 2026-12-16 nothing tied the cited update to the payment. Whoever had paid an invoice that the
 operator credited could cite an update from before the credit, and convict it.
@@ -491,7 +517,7 @@ proof another proof contains. It is none if
   DEP-06 type 2 `deposit_id` of the right length; an array of texts.
 
 Optional fields may be absent or `null`: an offer's `min_sats`, `max_sats` and `operator_signature`, an invoice's
-`operator_signature`, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
+`operator_signature` and `anchor_*` fields, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
 `descriptor` of an offer, and an absent `source_notice_update`, `source_qb_update` or `uncredited_proof` of an
 unhonoured obligation, reads as empty text. A field the variant does not have is ignored. Hex, wherever it is
 judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. Vector:
