@@ -31,6 +31,11 @@ All structures use Type-Length-Value encoding with BigSize varints, compatible w
 
 Records are ordered by type number. All current field types are even. Odd types are reserved for future forward-compatible extensions that unknown implementations may safely ignore.
 
+### Text
+
+A field that holds text holds UTF-8, and nothing else: an update with a text that is not, or with a length-prefixed list of
+texts whose last is cut short, does not decode, so it is no update. Vector: `proof_reading.json` (`operations`).
+
 ## Signed Ledger Update
 
 The event content is a base64-encoded TLV stream:

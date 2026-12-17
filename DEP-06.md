@@ -485,6 +485,10 @@ silently ignored. Vector: `proof_json.txt`.
 the evidence of an `ObligationRecord` (which the fold reads, so that two readings would be two ledgers), and in a
 proof another proof contains. It is none if
 
+- it is not UTF-8, or an escape in it names half of a character, or it nests more than 127 arrays and objects, its
+  own included, even where what nests is ignored;
+- a number in it, even one that is ignored, is not a whole number from 0 to 2^64-1 written in digits alone (readers
+  round, overflow and underflow the others each in their own way);
 - any object in it names a key twice, after escapes, even where the key is ignored;
 - `proof_type`, `accused`, `ledger_id` or `evidence` is absent, or the evidence is not an object with exactly one
   variant, one that this section gives the proof's type;
@@ -496,8 +500,9 @@ Optional fields may be absent or `null`: an offer's `min_sats`, `max_sats` and `
 `operator_signature`, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
 `descriptor` of an offer, and an absent `source_notice_update`, `source_qb_update` or `uncredited_proof` of an
 unhonoured obligation, reads as empty text. A field the variant does not have is ignored. Hex, wherever it is
-judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. Vector:
-`proof_reading.json`.
+judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. A text
+is hashed as its UTF-8, whether it was written in escapes or not. An offer whose `funding_address` is longer than 255 bytes is
+no evidence, since what is signed holds its length in one byte. Vector: `proof_reading.json`.
 
 *Copies.* `proof_hash` does not cover the cosignature, the block or the proof update, so a copy that is refused may have
 the hash of a proof that is true. A verifier MUST NOT drop or refuse a proof because another with its hash failed. One that
