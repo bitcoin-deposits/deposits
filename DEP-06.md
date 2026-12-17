@@ -14,7 +14,7 @@ This document specifies fraud proof construction, embedding, broadcast, and veri
 
 4. **Inactive quorum member**: a member was active (their ledger has updates after the fraud) but did not initiate a dispute within the required block window.
 
-5. **Non-conforming update**: the operator signed a ledger update that violates protocol rules (e.g., spending more than balance, invalid fee collection), including the header rules of DEP-02 §Block height and hash: a `block_height` below its predecessor's, or no `block_hash` (a hash not on the verifier's chain is never a fault).
+5. **Non-conforming update**: the operator signed a ledger update that violates protocol rules (e.g., spending more than balance, invalid fee collection), including the header rules of DEP-02 §Block height and hash: a `block_height` below its predecessor's, or no `block_hash` (a hash not on the verifier's chain is never a fault). Every rule counts, those judged from the state before the update included (a fee against the deposit's schedule and last assessment, a completion's witness and a failure's balance against the lock it resolves, an upgrade against the ruleset and the members' declarations), and whoever searches a ledger for such an update (to find where a dispute forks, or the grounds of a confiscation that came without a proof) judges each one exactly as a verifier of a proof of it does. Vector: `fault_search.json`.
 
    An operator-signed update that extends nothing in the ledger's history (its `previous_hash` links to no update) is not itself fraud, even though v2 signatures make it attributable: it is provable only as `Equivocation` (it conflicts with another update at its sequence) or as a non-conforming update (if it is cosigned).
 
