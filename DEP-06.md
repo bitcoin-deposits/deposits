@@ -107,14 +107,15 @@ deadline is **never carried**: it is the receiver's governing `service_response_
 accept — the largest value declared (`QuorumAddMember`) by a member of the `QuorumBegin` governing
 the accept's sequence, 72 if none — read from the receiver's history; a verifier ignores any
 deadline a proof carries. A verifier requires: both source updates the same operator's on one
-ledger, the notice first; the accept the accused's on `ledger_id` and in its history; the
+ledger, the notice first; the accept the accused's on `ledger_id`, in its history, and naming its
+source (`source_ledger_id`, 354): one that names none is evidence against nobody (2026-12-16); the
 `QuorumBegin`'s `migration_receiver` the accused; that the two show a migration that paid that accept
 (§The migration), confirmed in the named block; that both are on the source ledger's own chain (§The
 migration, *The source's chain*); `proof_update` signed by the accused on `ledger_id`,
 present in its history, its signed `block_height` at least the deadline after the confirming
-block's height; and no `MigrationCredit` (DEP-20 §8.3) at or before
-`proof_update`'s sequence whose source `QuorumBegin` names the same rotation
-(`new_outpoint_txid`) and `migration_vout`. It needs no embedding. Its JSON MAY carry `source_chain`, an
+block's height; and no `MigrationCredit` (DEP-20 §8.3) anywhere in
+the receiver's history whose source `QuorumBegin` names the same rotation
+(`new_outpoint_txid`) and `migration_vout` (§The migration, *A late credit*). It needs no embedding. Its JSON MAY carry `source_chain`, an
 array of the source ledger's updates (hex of their TLV encodings, at most 10,000), for a verifier that
 does not hold that ledger; it is no part of `evidence_bytes`. Whoever produces the proof SHOULD attach it
 where the event stays within what relays take, and otherwise see that the source's updates are on a relay
@@ -340,8 +341,22 @@ like any others, from the `LedgerOpen` the id derives from, every cosignature ch
 operator and its quorum together can make one that passes, and what it shows still has to have been
 paid, to the receiver's vault, by a transaction that moved that quorum's own vault.
 
+*A late credit answers (2026-12-16).* A receiver credits a migration from the source's `QuorumBegin`,
+so a source that pays one and keeps that update to itself until the deadline has passed leaves its
+receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
+could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
+before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
+proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+SHOULD publish the source updates it carries and credit the migration.
+
+Two readings do not wait. The grounds of a `DisputeEnter` (DEP-03 §Grounded arms) are judged on the chain
+it forked from: a `MigrationCredit` above its `last_valid_sequence` answers nothing, so what is signed after
+an entry cannot undo it. And a member's dereliction (DEP-19 §6) on such a proof is measured from `w`
+blocks later than on any other.
+
 Vectors: `migration_evidence.json` (the rule: each case's accept, pair and chain answers, the verdict and
-why), `stranger_custody.json` (a source's chain among a stranger's updates).
+why), `stranger_custody.json` (a source's chain among a stranger's updates),
+`offer_evidence.json` (the proof, a migration credited later among its cases), `migration_dereliction.json`.
 
 ### Spend challenge
 
