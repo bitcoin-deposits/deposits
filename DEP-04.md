@@ -13,6 +13,15 @@ The protocol uses two types of relays:
 
 Wallets connect to both: operator relays for requests, ledger relays for reading history and advertisements.
 
+### A ledger's updates on its relays
+
+A reader without a replica stops at the first update it cannot get, whatever comes after it (DEP-02 §Co-signing, A reader without a replica). Whoever operates a ledger is therefore answerable for its relays having all of it:
+
+- An update is published to a relay once that relay has said so (the `OK` of NIP-01). Until then the operator SHOULD keep it and send the same event again, after growing waits. The same event, because a relay that had it after all then still has it once.
+- The operator SHOULD compare its ledgers with what each of its relays holds, when it starts and again from time to time, and publish what is missing: every update of the ledger's chain, those from before it took the ledger over too. Only the operator does, or every member would add a copy.
+- An update is missing from a relay only if the relay finished an answer (its `EOSE`) without it. An answer that was cut short, a subscription the relay closed, and one with as many events as the relay gives at most, say nothing about what is not in them.
+- A reader that holds updates from past a gap SHOULD say that the ledger goes on and which sequences are missing. What it sees before the gap is the ledger's; that something is not there is not known. It SHOULD ask for the missing sequences by their `n` tag, not for the whole ledger again.
+
 ## Event Kinds
 
 ### Ledger Protocol (operator ↔ wallet, operator ↔ operator)
