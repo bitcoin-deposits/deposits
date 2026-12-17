@@ -347,7 +347,7 @@ For `lock_type: "ptlc"`, `payment_point` (66 hex, compressed) replaces `payment_
 }
 ```
 
-The wallet checks the amount math against the bridge's advertised schedule before handing the BOLT-11 to the payer. The bridge MUST refuse hashes it has seen before (re-using `H` across invoices would let an old on-ledger reveal settle a new HTLC).
+The wallet checks the amount math against the bridge's advertised schedule before handing the BOLT-11 to the payer. The bridge MUST refuse hashes it has seen before (re-using `H` across invoices would let an old on-ledger reveal settle a new HTLC). The same request again (the same ledger, deposit and amount) while its invoice is unpaid is no re-use: the bridge MAY answer it with the invoice it has, so that a wallet whose answer was lost can go on.
 
 **`quote_invoice`** (wallet → bridge, pay direction — DEP-10 §Pay step 1):
 
