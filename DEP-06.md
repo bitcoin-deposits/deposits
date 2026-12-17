@@ -1068,6 +1068,9 @@ vault, not left to the winner's goodwill.
   from arming, though: once no more than a third of the arm window (DEP-03) is left, rounded down but at least 2
   blocks and at most 6, it arms with what it has, and its operator is told. This is a member's conduct; no judge
   looks at it. (Found 2026-12-17: both implementations took an unanswered read for an empty one and armed at once.)
+  *The same holds for the source of a migration.* What a migration credited is recorded from the source's ledger,
+  which the accused picked when it accepted, and which is as long as the accused likes. A member that has not yet read
+  it to its end does not arm without it before that last third, and MUST NOT let the reading hold up its other duties.
 - **Dangling set.** Over the participants of the eligibility cut, the distinct source
   `QuorumBegin`s (by `new_outpoint_txid`, `migration_vout`) recorded on their forks below their
   `DisputeArmed` that show a migration which paid the accept outstanding at the fork point (§The
