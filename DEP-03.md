@@ -625,8 +625,11 @@ verdict, never an invalid proof (DEP-06 §Judging a proof).
 grounds decide it: it supposes each of them grounded, and ungrounded, and where the rules build the
 spend under none of those suppositions, the spend is no confiscation and is proven as any other. So a
 signer cannot hide a theft behind an entry whose evidence it keeps back; what stays undecided, until
-the evidence is found, is a spend that is the confiscation under one of them. A judge need not try
-more than 8 such entries, and reaches no verdict on a dispute with more.
+the evidence is found, is a spend that is the confiscation under one of them. However many entries there
+are, only a few outcomes differ: the shape, and which members of the quorum they accuse, at most
+2 x 2^7 = 256 for the largest quorum (DEP-05 §Quorum size). A judge tries each outcome once, every
+entry that adds nothing to it taken as grounded, and sets no limit on the entries: one would let those
+who can sign enough of them hide a theft for good. Vector: `unjudged_outcomes.txt`.
 
 A `DisputeEnter` without grounds also plays no part in the confiscation's shape (DEP-06 §Respectful vs punitive): the shape is respectful iff every grounded `DisputeEnter` is for a lapsed quorum, so an accusation without grounds cannot turn a respectful confiscation punitive. Vector: `grounded_arms.txt`.
 
