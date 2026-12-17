@@ -238,6 +238,33 @@ ground as the record shows it: it is a `quorum_expired` dispute iff it carries a
 after the label rule above was fixed, because the records were older than the fix.) Vector:
 `dispute_ground.json`.
 
+**A replica that is behind** (member policy; it judges nothing and changes no verdict; found and
+written 2026-12-17). A member disputes an expired quorum on the replica it holds, and one that missed
+the operator's newest `QuorumBegin` shows an expiry long since moved. But what the operator signs is no
+proof that a replica is behind: the operator of a lapsed quorum signed one update at a sequence that
+followed nothing, every member took itself to be behind, and none ever disputed. From
+`quorum_expiry + 720` one signature, the operator's included, spends the vault of a quorum of up to
+three members (DEP-03 §Spending Tiers). So:
+
+- A member MUST first ask the relays for an update of the operator's, validly signed, at the sequence
+  after its own tip, whose `previous_hash` is its tip's chain hash. A read that did not finish, or
+  failed, is no answer: the member enters no dispute and asks again. It MUST read past what others
+  publish at that sequence, and it MAY bound what it reads there and then judge on what it read.
+- Where there is none, and the relays show nothing of the operator's past its tip either, it disputes as
+  soon as its wait is over.
+- Otherwise it catches up, for 144 blocks more. After that the chain decides. A rotation spends the
+  vault, so while a vault its replica records under this custodian is unspent, no rotation confirmed
+  and the quorum was not renewed: it disputes on the replica it holds. Any such vault, not only the
+  newest `QuorumBegin`'s: one that was recorded and never broadcast has none. Where the vault was spent
+  it goes on catching up.
+- An update that does follow its tip puts this off only while its tip still moves, within the last 6
+  blocks: past that it is one the member refuses, and an operator could sign it for that.
+- Where its chain view does not say whether the vault was spent, it MUST NOT dispute, and SHOULD tell
+  its operator, with the block from which one signature spends the vault.
+
+The wait before a dispute and these 144 blocks together stay within the bound on that wait, so the arm
+window still closes before one signature is enough. Vector: `expired_replica.json`.
+
 **When a `quorum_expired` dispute ends.** Its ground is the expiry of the `QuorumBegin` governing at
 its `last_valid_sequence`. Re-establishment answers exactly that ground: once the operator's chain
 holds a `QuorumBegin` after the dispute's `last_valid_sequence`, the dispute is over unless its
