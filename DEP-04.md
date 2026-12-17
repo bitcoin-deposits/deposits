@@ -432,7 +432,7 @@ Decision rule:
 
 The `QuorumBegin` is co-signed by a quorum majority. The advertisement's `quorum_state` is the operator's own word and replaceable: wallets MUST NOT use it here.
 
-### The height a wallet goes by (PROPOSED)
+### The height a wallet goes by
 
 A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Operation expiry window), for the `timeout_height` of a lock, and for the check above. A false one does more than have a request refused. An operation whose `expiry` is far off is taken as soon as the quorum's window comes to reach it, or at once by a quorum that recorded no window; so whoever kept the request of a payment that "failed" can have it carried out months later, after the depositor has paid another way.
 
@@ -440,9 +440,21 @@ A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Op
 - **Past the floor:** an explorer or node the user configured; where there is none, the ledger's own operator, by its advertisement's `current_block` or its signed answer. Never another publisher's word, and never another ledger's operator's.
 - **Ceiling:** no `expiry` is signed past the `quorum_expiry` in force. Past that height the quorum signs nothing but a new quorum (DEP-05), so nothing is signed for the ledger either.
 - **None known:** nothing is signed. An `expiry` of `u32::MAX` is never signed.
-- **A lock to reveal against** must have a `timeout_height` at least 6 blocks past the height of the newest update of the chain that shows it. Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
 
-A request nobody answered is not a payment that failed. A wallet says whether it was paid off the verified chain, and says that it was not only when the chain shows it returned, or shows every update up to past the operation's `expiry` and not the operation.
+**A lock to reveal against.** A wallet that gives up a secret for a lock first finds the lock on the ledger's verified chain: to its own deposit, behind its own hash or point, for at least the agreed amount. The lock must still be open when the completion lands, so its `timeout_height` must be at least 6 blocks past the height the wallet goes by. Two things bound that height:
+
+- The newest update of the chain may be days old on a quiet ledger, and says only that it is *at least* that height.
+- The ledger's operator gains by a reveal that comes too late: it returns the lock and has the secret. Its word may raise the height here, never be the proof that there is time.
+
+So the wallet asks an explorer or node the user configured. Without one it may reveal only a secret it made itself within the last hour, by its own clock, since no lock for a secret is older than the secret; the `timeout_height` must then be 12 blocks past the highest height known (6 to land, 6 that members tolerate, §Block height and hash of DEP-02), and one more for every ten minutes since the secret was made. Otherwise it does not reveal, says so, and asks for an explorer. Keeping the secret costs a wait until the lock is returned; giving it up too late costs the payment.
+
+Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
+
+**A request nobody answered** is not a payment that failed. Whether it was paid, the wallet says off the verified chain. That it was not, it says in three cases:
+
+- the chain shows it returned;
+- the chain shows every update up to past the operation's `expiry`, and not the operation;
+- it is a lock that only the wallet's own secret completes, and the wallet has told nobody the secret. Nobody can take the money then, whatever becomes of the lock. The lock can still land until the operation's `expiry`, and then holds the money until its `timeout_height`: the wallet says both heights.
 
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
 
