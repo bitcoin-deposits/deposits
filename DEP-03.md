@@ -665,7 +665,8 @@ of its ground (§Grounded arms). Vectors: `confiscation_backdated_entry.json` an
 
 *Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
 `dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
-from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
+from any entry's date, since an entry's signer chooses its date; and from when it saw it, not from when
+it is first asked to sign, which is after the arm window has closed. Otherwise an operator could keep a
 finished update back until the arm window had closed, have one member enter there, and that member
 would win alone by the others' signatures. A voter waits at most twice in one dispute, and keeps
 what it has waited for across a restart. Twice is enough: every update the operator can hold back
