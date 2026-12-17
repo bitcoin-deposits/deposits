@@ -532,7 +532,17 @@ governing `QuorumBegin`, and everything read of the operator's chain past it, is
    `QuorumBegin` before it by hash links, or where a link is not held, of the latest below it that is on
    the chain.
 2. A later `QuorumBegin` beside which more members of the quorum in force entered than on it is not on
-   the disputed chain, whoever cosigned it.
+   the disputed chain, whoever cosigned it. **Only an entry that chains to the update it names says which
+   branch its signer stands on**: its `previous_hash` is an update of the operator's at exactly its
+   `last_valid_sequence`. It stands on the `QuorumBegin` when its hash links pass it, and beside it when
+   they pass another update at that sequence that the quorum in force cosigned as 1. asks. Any other entry
+   is neither on it nor beside it: one appended to its signer's own fork (how both implementations entered
+   again until 2026-12-16), one whose update is not held, one on an update that is the signer's own, that
+   the operator did not sign, or that the quorum did not cosign. Each member counts once on each side, by
+   its x-only key. (Read as beside, an entry of a member whose node was behind dropped the very
+   `QuorumBegin` it named wherever no more had entered on it; and the accused could drop one itself, with
+   an update nobody cosigned and more members than had entered. Vector `entry_chains.txt`. Such an entry
+   is still its signer's counted entry: vector `confiscation_appended_entry.txt`, regtest ledger b19e890e.)
 3. An update not on the chain, and every `DisputeEnter` and later update chained to one, takes no part:
    it seats nobody, governs nothing and names no fork point.
 4. An operator can sign two whole chains before its first quorum, each with a first `QuorumBegin` that its
