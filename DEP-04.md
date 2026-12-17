@@ -301,7 +301,7 @@ There is **no reading**, and the ledger is unverified, when:
 
 Neither reading helps against a relay that hides everything since some moment: it shows the ledger as it was then. A wallet asks more than one relay.
 
-A wallet MUST offer the whole-chain reading as well, and SHOULD keep what it came to, so that the next reading judges only what is new. It MUST say which of the two it showed. Vector: `vectors/custody_read.json`.
+A wallet SHOULD offer the whole-chain reading as well, where its user can wait for it and has the memory, and MAY keep what it came to. Vector: `vectors/custody_read.json`.
 
 ### Why this isn't NIP-26 / DEP-04 subkey attestation
 
