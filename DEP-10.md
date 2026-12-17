@@ -2,31 +2,59 @@
 
 ## Abstract
 
-This document specifies how deposits receive and send funds through on-chain transactions and lightning payments. On-chain funding offers are operator-created and quorum-cosigned. Lightning connectivity is a peer-provided bridging service: any deposit holder with a Lightning node can bridge BOLT-11 payments to and from the ledger using standard transfer locks, atomically and without trust. A legacy operator-mediated receive path remains for permanently-offline wallets.
+This document specifies how deposits receive and send funds through on-chain transactions and lightning payments. On-chain funding offers are operator-signed and quorum-cosigned. Lightning connectivity is a peer-provided bridging service: any deposit holder with a Lightning node can bridge BOLT-11 payments to and from the ledger using standard transfer locks, atomically and without trust. A legacy operator-mediated receive path remains for permanently-offline wallets.
 
 ## On-chain Funding
 
 ### Offers
 
-An operator creates a funding offer for a deposit: a bitcoin address where funds can be sent, with a deadline block and amount range. After quorum establishment, offers are co-signed by a quorum member using BIP-340 tagged hashing:
+An operator creates a funding offer for a deposit: a bitcoin address where funds can be sent, with a deadline block and amount range. The operator signs it, and after quorum establishment a quorum member cosigns it, both BIP-340 over tagged hashes:
 
-    tag = SHA256("deposits/offer_cosign")
-    data = ledger_id || offer_id || deposit_id || operator_x_only || len(address) || address || deadline_block_le32
-    digest = SHA256(tag || tag || data || member_ledger_hash)
+    tag = SHA256("deposits/offer/v2")
+    offer_digest = SHA256(tag || tag || ledger_id || offer_id || deposit_id || len(address) || address
+                          || deadline_block_le32 || min_sats_le64 || max_sats_le64)
 
-where `ledger_id` is the 64-character lowercase hex text (ASCII), `deposit_id` the 16 raw bytes of
-the deposit the offer funds (so the cosigned offer names its owner: a proven-uncredited payment is
+    tag = SHA256("deposits/offer_cosign/v2")
+    cosign_digest = SHA256(tag || tag || offer_digest || operator_x_only || operator_signature || member_ledger_hash)
+
+where `ledger_id` is the 64-character lowercase hex text (ASCII), `offer_id` 32 raw bytes of the
+operator's choosing, `deposit_id` the 16 raw bytes of
+the deposit the offer funds (so the offer names its owner: a proven-uncredited payment is
 owed to that deposit, DEP-06 §Confiscation obligations), `len(address)` one byte and `address` the
-address text (ASCII). The request is `cosign_offer` with `offer_id`, `deposit_id` (hex),
-`operator_id`, `funding_address` and `deadline_block`; the member answers `signature_hex`,
-`cosigner_pubkey` and `member_ledger_hash_hex`. Since a `deposit_id` is the hash of its descriptor,
+address text (ASCII). The member signs the operator's statement and its signature, so both name one
+set of terms. Since a `deposit_id` is the hash of its descriptor,
 uncredited-payment evidence carries the descriptor and verifiers check it hashes to the bound
-`deposit_id`.
+`deposit_id`. Vector: `signed_offer.json`.
+
+The request is `cosign_offer` with `offer_id`, `deposit_id` (hex), `operator_id`, `funding_address`,
+`deadline_block`, `min_sats`, `max_sats` and `operator_signature` (hex); the member answers
+`signature_hex`, `cosigner_pubkey` and `member_ledger_hash_hex`. The answer to `make_offer` is the
+request's fields and, once there is a quorum, `cosigner_pubkey`, `cosigner_ledger_hash` and
+`cosign_signature`.
+
+*Whose signature.* The operator's is by the key that operates the ledger, the one its chain ends with
+(DEP-02, DEP-03): no delegate (DEP-04) can make an offer. A leaked delegate key can answer wallets and
+ask members, and so withhold or repeat an offer the operator did make; it cannot make one a member
+cosigns or a wallet pays.
+
+*An offer the operator did not sign is not its offer.* It is never evidence against it (DEP-06 §The
+offer), whoever cosigned it.
 
 A member MUST sign an offer, and likewise an invoice (`cosign_invoice`), only for the ledger's current
-operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. Its signature
+operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. It MUST verify the operator's signature on an
+offer first, whoever sends the request, and refuse one whose `min_sats` is above its `max_sats`. Its signature
 proves a debt of the operator's: given to anyone who asks, it lets a stranger name an address or a
 payment hash of its own and accuse an honest operator of not crediting it.
+
+**Before it pays.** A wallet MUST NOT pay an offer's address, nor show it to be paid, unless
+
+- `operator_id` is the operator that the ledger's verified chain ends with, and `operator_signature` is
+  that key's over the offer: this ledger, this address, and the deposit it asked the offer for;
+- the range covers what it asked: `min_sats` no more than its minimum, `max_sats` no less than its maximum.
+  What it pays below the minimum, or in excess of the maximum, it may lose;
+- `deadline_block` is above the signed height of the ledger's latest update;
+- where the ledger has a quorum, a seated member's cosignature over the same offer verifies. Without a quorum
+  there is nobody to cosign: the offer is its operator's word, and the wallet says so.
 
 **Completion.** A wallet (or anyone) names the payment with `complete_offer` (`offer_id`, `txid`,
 `vout`). The operator MUST credit it if output `vout` of `txid` pays the offer's `funding_address`
@@ -45,8 +73,9 @@ not show that a completion was sent, nor what the operator has since made of the
 - The operator MUST credit such an output whether or not anyone names it: once it is deep (*Depth*),
   and within the ledger's `service_response_blocks` of its confirming block, or `D + 6` blocks where
   those terms are shorter (DEP-06 §The payment). It therefore watches the address of every offer it has
-  had cosigned, and keeps the offer across restarts, until the deadline has passed and its chain can
-  show no further payment confirmed by it.
+  signed, and keeps the offer across restarts, from before its signature leaves it until the deadline has
+  passed and its chain can show no further payment confirmed by it. Whether a member answered does not
+  matter: any member it ever seats can cosign an offer whose signature it has seen.
 - An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
   its deadline. Only the deadline ends an offer.
 - Once means once however the payment reaches the operator. A named completion, the watch and any
@@ -99,7 +128,7 @@ one transaction; cl-deposits kept offers in memory, so after a restart a complet
 offer, and watched no address. In each case an honest operator left a real payment uncredited and the
 proof of it was true.)
 
-The wallet retains the offer, cosignature, and co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06).
+The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06).
 
 ### Credit (disc 35)
 
@@ -259,7 +288,7 @@ Wallets SHOULD prefer the HTLC-bridge model when they can be online during recei
 
 ## Evidence Retention
 
-Wallets retain co-signed offers and (legacy-deterrence-mode) invoices until the corresponding credit appears on the ledger or the deadline expires. Without this evidence, fraud cannot be proven for the paths that rely on evidence:
+Wallets retain signed and co-signed offers and (legacy-deterrence-mode) invoices until the corresponding credit appears on the ledger or the deadline expires. Without this evidence, fraud cannot be proven for the paths that rely on evidence:
 
 - **On-chain**: if a payment confirmed by the offer's deadline is not credited by the block it is due (DEP-06 §The payment), the wallet constructs a fraud proof autonomously (see DEP-06).
 - **Lightning, HTLC-bridge mode**: no evidence retention required. The bridge is atomic by construction — if the operator received an upstream HTLC matching a wallet-held preimage and the on-ledger `TransferLock` never appeared, the operator's upstream HTLC simply times out and the payer is refunded. There's nothing to prove because there's no theft path.

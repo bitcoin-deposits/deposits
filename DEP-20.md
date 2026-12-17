@@ -425,7 +425,7 @@ receiving operator credits the deposit on confirmation under DEP-10. Batched exi
 therefore move balances between ledgers at one output's cost each, which makes
 spreading across operators (DEP-11 §Fund Distribution) cheap in practice.
 
-**How a wallet migrates.** It obtains a cosigned offer from the destination for the deposit it
+**How a wallet migrates.** It obtains an offer from the destination, checked as DEP-10 §Offers requires, for the deposit it
 wants credited, with `min_sats` ≤ the exit's output value (`floor(amount / 1000) − exit_cost`) ≤ `max_sats`, then appends an
 `ExitRequest` paying the offer's `funding_address` with `expires_at_height` ≤ the offer's
 `deadline_block` − 6. Either the exit settles while the offer can still be completed, or it is
