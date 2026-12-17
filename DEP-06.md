@@ -295,9 +295,9 @@ made first and anchored after, and may be anchored again elsewhere.
   Whoever builds a tree pairs the nodes of a level in order and carries an odd last one up as it is; a verifier
   only follows the path.
 - *Date.* The payment was known at the height of the anchor's block, read from the verifier's own chain. `W` is
-  then `max(service_response_blocks, 12)`: six blocks, so that the anchor is as deep when it convicts as any
-  network asks of a payment (DEP-10 §Depth; nothing the operator signed names the network, so the deepest
-  counts on all), and six to credit the payment.
+  then that of an on-chain payment with `D = 6` on every network, `max(service_response_blocks, 12)`, so that the
+  anchor is as deep when it convicts as any network asks of a payment (DEP-10 §Depth; nothing the operator
+  signed names the network).
 - *Reorganisation.* A block that the verifier's chain does not have is no verdict while its tip is below the proof
   update's height less `W`, and from there on a refusal (§The payment, *No verdict*). The anchor confirms again
   in another block, or is made again; the proof is then sent with the new block, and has the same hash.
