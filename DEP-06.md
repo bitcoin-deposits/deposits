@@ -424,6 +424,11 @@ else it SHOULD read as well; that read may be cut short without holding off a ve
 hold off every one. An honest signer's answer is published under its own key. (Found 2026-12-17: 32 large
 answers by a stranger hid an honest signer's from both implementations.)
 
+The tag only helps to find an answer: what an answer says is its content, whose `txid` is the one that
+counts. One without the tag, or with a wrong one, is worth the same once the second read has found it; a
+signer that tags its answers right never depends on that. Each part of an answer sent in parts is an answer
+and carries the tag. Vector: `challenge_answer_tags.json`.
+
 **A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
 accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
 away too, whatever a stranger heaps on top of them.
