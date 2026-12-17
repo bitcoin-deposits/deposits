@@ -432,7 +432,10 @@ answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
 **A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
 accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
-that key's name, apart from everyone else's, and know that the relay finished. Where it did not, the judge
+that key's name, apart from everyone else's, and know that the relay finished. It learns whose those are from
+the ledger's own chain, as its replica and the relays hold it: a judge that looked only in its replica, and had
+none, knew nobody to ask for, and 32 answers by anybody left it without a verdict for good (vector:
+`answer_parties.json`). Only where neither gives it the chain does it have to read everyone's. Where the relay did not finish, the judge
 cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key's answers **to
 the spend it judges**: newest first, until it holds 64 of them or 16 MB, whichever comes first. It MAY also
 stop where a read is cut short and the key has published one larger than 250 kB there (the largest answer on
