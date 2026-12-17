@@ -388,7 +388,10 @@ or arms on one, a node MUST have re-read every place this section says answers g
 reads: the spent ledger's updates and the Challenge Answer events published to it; and its own
 store) and found no answer. A node that cannot read them (no relay answers it, or none holds the
 spent ledger) reaches no verdict: it publishes nothing, keeps the challenge owed and judges it again
-later, as a judge that cannot read the relay does for any spend. A verifier receiving a lapsed proof
+later, as a judge that cannot read the relay does for any spend. Nor does it lapse while the judge
+has no verdict on whether the spend is the confiscation: a ground it cannot judge decides it (DEP-03
+§Grounded arms), or its chain did not answer for a pledge or an output the rebuild reads. An unanswered
+question is never "no such output", and is asked again. A verifier receiving a lapsed proof
 does the same before accepting it. This holds under every ruleset (DEP-18): it only narrows what
 convicts. (Regtest `confiscation-answer`, 2026-11-04: a judge that followed the base ledger but read
 nothing of it on the relay challenged a confiscation, could not rebuild it from the answer, which
