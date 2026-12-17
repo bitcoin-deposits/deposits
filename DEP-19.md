@@ -170,8 +170,20 @@ the prover supplies. When the original proof is of an uncredited migration, the 
 accused's own `service_response_blocks` (DEP-06 §The migration, *A late credit answers*; vector
 `migration_dereliction.json`). On a ledger that has changed hands (DEP-06 §Phase 4) the original proof is
 judged on the ledger's whole chain, its former operators' updates included, and what the member did
-in a dispute before that `QuorumBegin` is no answer (vector `custodian_dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
+in a dispute before that `QuorumBegin` is no answer (vector `custodian_dereliction.json`). It has changed hands only when the `LedgerOpen` that
+derives its id is another key's: an update somebody signs at sequence 0 says nothing (vector
+`dereliction_open.json`, read beside `dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
 proven derelict this way, but it is then also not extending the fraud.
+
+That the accused has not disputed is known only to whoever heard its entry. So a node MUST publish the
+`DisputeEnter` and `DisputeArmed` updates it signs in events (Kind 9100) signed by its operator key, as it
+does its challenge answers, and before it reports a member, and before it accepts such a report, a node MUST
+ask the relays for those updates of the defrauded ledger published under the accused's key, and know that they
+finished (DEP-06 "A read cut short found nothing out", with its bounds: what the accused heaps on top hides
+only its own, and holds off no verdict). Until they have, it reports nobody and the report has no verdict. It
+SHOULD ask for everyone else's as well, since anyone may have published the accused's entry; that read may be
+cut short, or any friend of the accused could hold off every verdict. (Found 2026-12-17: a member
+that was away when another entered reported it, and a judge that was away accepted that.)
 
 **Scope.** A derelict member is slashed on every ledger it operates, as contagion slashes a
 signer (§5): one proof per ledger, each presented on and verified by that ledger's own quorum,
