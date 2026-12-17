@@ -240,8 +240,8 @@ Every authorised spend of a vault carries, as its last output, a zero-value anch
   the update before it exists before the rotation is built, so there is no circularity, and the
   `QuorumBegin` is the unique child of `H` on the operator's chain;
 - a confiscation: `H = tagged_hash("deposits/fork-point", cosign_data)` of the disputed ledger's
-  update at the dispute's fork point, the lowest `last_valid_sequence` its `DisputeEnter`s name
-  (DEP-06 §Phase 2; which `DisputeEnter`s are the dispute's: §"The dispute" below). `cosign_data` (DEP-02 §Signing) leaves out every signature, so every variant of
+  update at the dispute's fork point (§"Where a dispute starts" below; which `DisputeEnter`s are
+  the dispute's: §"The dispute"). `cosign_data` (DEP-02 §Signing) leaves out every signature, so every variant of
   that update gives the same `H`. Its chain hash would not do: replicas hold the tip with different
   cosignature sets, and the fork point is a tip (regtest 2026-10-21: one disputant's `DisputeEnter`
   extended another variant of the fork-point update than the proposer's, and it never recognised the
@@ -548,6 +548,57 @@ builders', so the watch's anchor missed the real confiscation; its challenge lap
 proofs against three honest cosigners.) A judge also excuses a confiscation built under the reading
 before this rule, over every `DisputeEnter` a disputant ever made: that only excuses more, never
 convicts more, so it holds under every ruleset (DEP-18). Vector: `dispute_scope.txt`.
+
+**Where a dispute starts (2026-12-16; every ruleset).** The dispute's **fork point** is the highest
+`last_valid_sequence` a counted `DisputeEnter` names on a chain its quorum stands behind. What the
+ledger owes there is what the dispute's winner will owe.
+
+*A chain its quorum stands behind.* The entry's `previous_hash` is the chain hash of the operator's
+update at the sequence it names, and hash links lead back from there to the `LedgerOpen`. Every
+update on that chain from its governing `QuorumBegin` through the named one conforms, and carries
+the cosignatures its lifecycle tier asks (DEP-05 §Lifecycle). An entry on any other chain names no
+fork point. The same entries decide as before: those of members the `QuorumBegin` seats, and others'
+only when no member has entered. So neither of these moves the fork point back: one member naming an
+old sequence, or an operator signing a second version of an old update that its quorum did not
+cosign. (Before this rule it was the lowest sequence named, and either of them took every deposit
+cosigned since out of the ledger.)
+
+*Who may win.* An arm counts only if its fork owes what the ledger owes at the fork point: its entry
+is on that chain, at or below the fork point, and every update between the two seats, unseats or
+begins a quorum (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`). Those move nobody's money,
+so a member does not lose its place to a quorum changed after it entered. A member whose entry is
+further back fetches the chain, MAY enter again at the fork point on the same grounds, and arms
+there; its earlier entry is then superseded (§"The dispute") and the same coin may back the new arm
+(§"When a pledge is live"). A member that enters SHOULD publish any update of the operator's that
+its entry rests on and the relays lack: an entry on an update nobody else holds names nothing.
+
+*What builders and voters refuse.* A voter MUST NOT sign a confiscation that forks from anywhere but
+the highest such entry it holds, its own copy of the chain included. Neither may anyone build or
+sign from a fork point below an update that moves value, that its quorum stands behind, and that one
+of those who named the fork point cosigned itself: it promised that deposit, and enters above it.
+
+*Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
+`dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
+from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
+finished update back until the arm window had closed, have one member enter there, and that member
+would win alone by the others' signatures. A voter waits at most twice in one dispute, and keeps
+what it has waited for across a restart. Twice is enough: every update the operator can hold back
+needs a cosigner that holds the one before it, so while colluders are short of the threshold the
+honest members together are at most one behind. It is a voter's policy and changes no verdict.
+
+*Two branches its quorum cosigned.* If the threshold really cosigned two versions of a sequence, each
+is a chain its quorum stands behind. Builders and voters take the one with the higher entry, and
+between equals the one whose fork point has the lower chain hash. A judge excuses a confiscation
+built from either. Deposits that are only on the other branch are not owed by the winner. Every
+member that cosigned both is convicted by the pair (DEP-06, `Equivocation`).
+
+*A judge also accepts the reading before this rule*, the lowest sequence a counted entry names, so a
+confiscation made by it stays excused. Until a later ruleset ends that, an operator and a
+confiscation threshold acting together can still choose a lower fork point, and the deposits
+cosigned above it are lost to their depositors.
+
+Vectors: `fork_support.json`, `confiscation_respectful_spread.txt`, `confiscation_proposal.json`,
+`confiscation_proposal_cl.json`, `confiscation_proposal_before.json`.
 
 *Participation is open, winning is grounded (informative).* Anyone may arm, for any motive: a member may copy another's valid grounds into its own `DisputeEnter` simply because joining looks worthwhile, and motive is never examined. But the winner's fork becomes the ledger's canonical history, so under `grounded-arms-v7` (DEP-18) only an arm whose fork's `DisputeEnter` has grounds counts in the cut (§Grounded arms below). Cosigners therefore never sign a lottery that could make a `DisputeEnter` without grounds canonical. (Signet soak, 2026-11-02: an arm on cld1's fork, whose `DisputeEnter` cited a proof every verifier had rejected, was a participant in F's lottery.)
 
