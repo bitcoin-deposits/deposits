@@ -20,7 +20,7 @@ A reader without a replica stops at the first update it cannot get, whatever com
 - An update is published to a relay once that relay has said so (the `OK` of NIP-01). Until then the operator SHOULD keep it and send the same event again, after growing waits. The same event, because a relay that had it after all then still has it once.
 - The operator SHOULD compare its ledgers with what each of its relays holds, when it starts and again from time to time, and publish what is missing: every update of the ledger's chain, those from before it took the ledger over too. Only the operator does, or every member would add a copy.
 - An update is missing from a relay only if the relay finished an answer (its `EOSE`) without it. An answer that was cut short, a subscription the relay closed, and one with as many events as the relay gives at most, say nothing about what is not in them.
-- A reader that holds updates from past a gap SHOULD say that the ledger goes on and which sequences are missing. What it sees before the gap is the ledger's; that something is not there is not known. It SHOULD ask for the missing sequences by their `n` tag, not for the whole ledger again.
+- A reader that holds updates from past a gap SHOULD say that the ledger goes on and which sequences are missing. Only an update by the ledger's operator, or one cosigned by a majority of its quorum, says so: one member can sign anything at any sequence. What it sees before the gap is the ledger's, but whether a lock pending there still is, or something it does not see is there, is not known, and it MUST NOT pay against either. It SHOULD ask for the missing sequences by their `n` tag, not for the whole ledger again.
 
 ## Event Kinds
 
