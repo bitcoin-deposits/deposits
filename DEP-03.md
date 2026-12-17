@@ -647,8 +647,11 @@ a lottery that no judge could rebuild, and the honest signers were convicted at 
 whose tip is a block or two behind the builder's refuses for now, and is asked again. The block a
 spend confirms in lies above the tip it was built at, and an entry dated between the two does count
 for a judge. So nobody builds or signs while a `DisputeEnter` dated at most 6 blocks above its tip
-would change the fork point, the shape or the accused. The wait ends: once the chain reaches that
-entry both readings have it, and an entry that adds nothing is not waited for. What stays possible is
+would change the fork point, the shape or the accused. Only a member's *first* `DisputeEnter` of the
+dispute is waited for. Its latest is the one that counts, so it could otherwise enter high, then low,
+then high again, each time a few blocks ahead, and hold everybody up until one signature is enough.
+A member that has an entry dated at or below the tip has had its wait; a stranger's entry, and one
+that adds nothing, are not waited for. Vector: `entry_ahead.json`. What stays possible is
 a reorganisation deep enough to confirm the spend below the height of an arm it counted.
 
 *Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
