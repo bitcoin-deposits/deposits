@@ -26,7 +26,7 @@ Wallets connect to both: operator relays for requests, ledger relays for reading
 | 9110 | Dormancy Offer | Durable | deposits-node | A dormancy bucket offered to a receiver (JSON, DEP-20 §8.3): `{ledger_id, manifest, manifest_hash, total_msats, premium_msats}` |
 | 9107 | Rotation Transaction | Durable | deposits-node | One signed rung of the rotation a `QuorumBegin` names: `{ledger_id, sequence, rung, tx}` (JSON, see DEP-03 §Rotation ordering, §Fee ladder) |
 | 9111 | Spend Challenge | Durable | deposits-node | A `QuorumChallenge` update, tagged `l` = the challenged (spent) ledger: `{challenged_ledger_id, txid, anchor, update}` (JSON; `update` the challenger's signed update, base64 TLV; DEP-06 §Spend challenge) |
-| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge). An arm manifest adds `round` and `arms`, `[{armer, seq, digest}]` (DEP-03 §Arm manifests). Signed by the publisher's operator key |
+| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger and `x` = the spend's `txid`: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge). An arm manifest adds `round` and `arms`, `[{armer, seq, digest}]` (DEP-03 §Arm manifests). Signed by the publisher's operator key |
 | 9108 | Update Proposal | Durable | deposits-node | An operator's signed proposal of an update, before cosigning (DEP-19) |
 | 9109 | Cosign Refusal | Durable | deposits-node | A signed refusal over a proposal hash (DEP-19) |
 | 9113 | Identity Handoff | Durable | signer | An enclave-held identity moving to a new image (DEP-21 §8, draft) |
@@ -134,7 +134,7 @@ A request delivered twice, or retried, carrying an operation the operator has al
 Operators publish NIP-33 replaceable events advertising their terms. The `d` tag is the ledger_id, ensuring only the latest advertisement per ledger is retained. Content includes:
 
 - `operator_pubkey` — the operator's protocol-level secp256k1 pubkey (33-byte compressed hex). This is the trust anchor: slashing, ledger updates' `operator_signature`, and on-chain custody all flow from this identity. Wallets MUST verify the advertisement's outer Nostr event signature against this key.
-- `delegate_pubkey` — *(optional, since 2026-05)* the daemon's per-host **delegate Nostr key** (33-byte compressed hex). When non-empty, this is the pubkey wallets address Nostr-layer messaging to (NIP-04 DM recipient, Kind 9100 event author). The operator's protocol-level key never leaves the signer; the delegate handles everything else. Empty (`""`) on advertisements published by daemons that haven't been moved off the "operator key for everything" model — wallets MUST then fall back to `operator_pubkey` for messaging. See §Operator → Delegate Delegation below.
+- `delegate_pubkey` — *(optional, since 2026-05)* the daemon's per-host **delegate Nostr key** (33-byte compressed hex). When non-empty, this is the pubkey wallets address Nostr-layer messaging to (NIP-04 DM recipient). The operator's protocol-level key never leaves the signer; the delegate handles everything else. Empty (`""`) on advertisements published by daemons that haven't been moved off the "operator key for everything" model — wallets MUST then fall back to `operator_pubkey` for messaging. See §Operator → Delegate Delegation below.
 - Reserves amount (the deposit-capacity portion of the on-chain UTXO)
 - Collateral amount (the security-bond portion; mirrors `collateral_amount_msats` from the ledger's most recent `LedgerOpen` / `QuorumBegin`)
 - Fee schedules (periodic and transfer)
@@ -225,7 +225,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 
 **The operator key** (`operator_pubkey`) is the trust anchor. It signs:
 - The advertisement's outer Nostr event signature (Kind 39100)
-- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content)
+- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content), and the outer Nostr event signature of the node's own updates, challenge answers and arm manifests (Kind 9112; §Wallet trust path, step 1)
 - Cosignatures on other operators' ledgers (when this operator is a quorum member)
 - Invoice cosignatures (the operator's half of a co-signed BOLT11 attestation)
 - DEP-04 subkey attestations
@@ -233,7 +233,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 In a deployment running `deposits-signer` (out-of-process signer holding the operator seed), this key never leaves the signer. The daemon talks to the signer over a local Unix socket and receives BIP-340 signatures back over the wire.
 
 **The delegate key** (`delegate_pubkey`) is the daemon's per-host Nostr identity. It signs:
-- Kind 9100 ledger update events (outer Nostr event signature only — the inner `operator_signature` is still signed by the operator key)
+- Kind 9100 events that carry another operator's update, when the daemon passes one on (outer Nostr event signature only)
 - All Nostr-layer DM envelopes (NIP-04 / NIP-44 encrypt + decrypt; the daemon decrypts inbound DMs to its delegate npub)
 - Gift-wrap envelopes (Kind 1059 outer)
 
@@ -244,18 +244,18 @@ The delegate key is held in process by the daemon and persisted under the daemon
 **Who may ask.** Every action a node answers has a class, and a node MUST refuse an action it has not classified.
 
 - *The operator's word.* Actions that credit a deposit without evidence of a payment, change the quorum, open, drop or advertise a ledger, or move the operator's funds: only the operator's key or an admin it has authorised. Anyone can send a signed event again, so a node MUST act on one such request (one event id) at most once, across restarts, and MUST refuse one signed more than a bounded time ago (deposits-rust: 600 seconds, either way). cl-deposits takes none of these from the relay.
-- *The ledger's operator, asking its quorum.* `cosign_offer` and `cosign_invoice` carry the operator's signature on the offer or invoice, which the member verifies too and no delegate can make (DEP-10). The answer is evidence of the operator's debt (DEP-06, DEP-10). A member MUST answer only the ledger's current operator: the sender is its key, or the request carries `["v", <operator's x-only key>]` and `["va", <sig>]`, where `sig` is the operator key's BIP-340 signature of `SHA256("nostr301:" || sender's x-only hex)`, the attestation of §Subkeys. A daemon that sends with a delegate key attaches both. `cosign_update` needs neither: the update it asks about carries the operator's signature.
+- *The ledger's operator, asking its quorum.* `cosign_update` carries nothing the operator signed (the operator signs an update over its cosignatures, after it has them), `cosign_offer` and `cosign_invoice` the operator's signature on the offer or invoice, which the member verifies too and no delegate can make (DEP-10). A cosigned offer or invoice is evidence of the operator's debt (DEP-06, DEP-10); a member that cosigned a stranger's update at the ledger's next sequence may have no signature left for the operator's own there (DEP-05 §Lifecycle), and the ledger stands still. A member MUST answer only the ledger's current operator: the sender is its key, or the request carries `["v", <operator's x-only key>]` and `["va", <sig>]`, where `sig` is the operator key's BIP-340 signature of `SHA256("nostr301:" || sender's x-only hex)`, the attestation of §Subkeys. A daemon that sends with a delegate key attaches both. The current operator is the one of the chain the member's replica holds once it has taken the request's `previous_updates` and caught up: after a custody change, the custodian. A `consent_request` is taken on the same terms from the operator it names (`operator_pubkey`), since a consent is written on the member's own ledger (DEP-05 §Joining).
 - *A depositor.* Operations that spend or move a deposit carry its witness, bound to one use (DEP-17), whoever sends them.
 - *Anyone, on evidence.* A member asked to sign a transaction rebuilds it from the ledger's history and signs only its own rebuild. It MUST NOT sign a digest it did not compute.
 - *Anyone.* Reads, and the ways to open and fund a deposit.
 
-Vector: `request_auth.json` (whose word a request to a quorum is).
+Vector: `request_auth.json` (which requests a member takes from the operator only, and whose word a request is).
 
 ### Wallet trust path
 
 A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operator that opened the ledger (its key, its reserves address and its genesis block) and so commits to it. To interact with that ledger:
 
-1. Build the ledger's chain from the Kind 9100 events under its tag (DEP-02 §Co-signing, A reader without a replica). Its operator is the one the chain ends with: the opener, or the custodian a `DisputeAcquire` on it names. The outer Nostr signature of a Kind 9100 event proves nothing about the ledger and need not be the operator's or its delegate's (anyone may republish an update); the update's own signatures are what is checked.
+1. Build the ledger's chain from the Kind 9100 events under its tag (DEP-02 §Co-signing, A reader without a replica). Its operator is the one the chain ends with: the opener, or the custodian a `DisputeAcquire` on it names. The outer Nostr signature of a Kind 9100 event proves nothing about the ledger and need not be the operator's or its delegate's (anyone may republish an update); the update's own signatures are what is checked. A node MUST publish the updates it signs itself, whatever their type, in events signed by its operator key all the same: a reader that a flood keeps from reading to the end asks for a member's updates by that key (DEP-19 §6, DEP-06 "A read cut short found nothing out"), and knows no other. One that published under another key before MUST publish again, once, every `DisputeEnter` and `DisputeArmed` it signed, whatever became of the dispute (nothing ends the time in which a member can be reported for sitting it out), also where it has since dropped the fork because it won the custody, and SHOULD the newest `QuorumBegin` of each ledger it operates. It need not send one beside which it signed another update of that ledger at the same sequence, or one it signed while it operated the ledger: the first proves an equivocation, and neither was ever a dispute (DEP-06 §Enter).
 2. Fetch the advertisement: `kind=39100, author=operator_pubkey, #d=<ledger_id>`, and take only one the operator's key signed. Anyone can publish an advertisement under a ledger's tag, naming any operator, delegate, fee or block height, and the newest is not the operator's.
 3. Read `delegate_pubkey` from that advertisement. If empty, the operator's key is the messaging key (legacy fallback).
 4. For NIP-04/44 DMs: encrypt to `delegate_pubkey`. Decrypt inbound DMs from the operator with `delegate_pubkey` as the sender.
