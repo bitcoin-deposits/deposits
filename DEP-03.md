@@ -36,13 +36,17 @@ counts them):
 
 | Tier | Signers | Timelock | Purpose |
 |---|---|---|---|
-| 0 | Majority of quorum (no operator) | None — anytime | Normal operations: rotation, co-signed settlements |
+| 0 | Majority of the n voters | None — anytime | Normal operations: rotation, co-signed settlements |
 | 1 | Minority of quorum, `ceil(n/2) - 1` signers (the complement of Tier 0's `floor(n/2) + 1`) | `quorum_expiry + 720` blocks (~5 days) | Degraded quorum recovery when members disappear |
-| 2 | Single quorum member (no operator) | `quorum_expiry + 4032` blocks (~4 weeks) | Recovery when only one member remains active |
+| 2 | Any single voter | `quorum_expiry + 4032` blocks (~4 weeks) | Recovery when only one member remains active |
 | 3 | Operator only | `quorum_expiry + 8064` blocks (~8 weeks) | Operator solo, last resort after all quorum paths failed |
 
-The operator is deliberately excluded from Tiers 0–2 and only gets
-Tier 3 after every quorum-driven path has been available for weeks.
+The operator's key is one of the n in Tiers 0–2, with no more weight than a
+member's (the leaves hold all n keys; corrected 2026-12-17, this section said it
+was left out of them). With a quorum of three, n is 4: the operator and two
+members meet Tier 0, and from `quorum_expiry + 720` any one of the four spends
+alone. Only Tier 3 is the operator's own, after every quorum-driven path has
+been available for weeks.
 Routine rotation flows through Tier 0 and so has no timelock — the
 quorum-majority cosigns each rotation TX while the current quorum is
 still active.
