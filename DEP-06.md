@@ -432,6 +432,25 @@ carries only the dispute's updates, without the base chain, and proved an honest
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
+**The window is the judge's own (2026-12-17; proposed decision 45).** A lapsed proof says that a challenge went
+unanswered. Only its challenger says that the challenge was ever published, and it carries whatever height its
+challenger signed: one signature by anybody, dated back to the spend and shown to nobody, convicted every
+signer of an honest rotation whose `QuorumBegin` the judges had not seen. So a verifier that finds nothing else
+wrong with a lapsed proof has no verdict on it before a block `T` of its own chain:
+
+- it challenged the spend itself: `T` is the end of its own challenge's window (`start + w`, above);
+- otherwise it publishes the challenge the proof carries (Kind 9111) as soon as it has got that far, and `T` is
+  its tip then plus `w`. If it could publish it nowhere, no window has begun, and it tries again.
+
+At `T` it reads the answers again and judges the proof afresh. There is one `T` for a spend, whichever proof,
+challenge or accused signer brought it up, set once and kept across a restart: neither a copy nor another
+challenge starts it again, and none shortens it. Meanwhile the verifier MUST NOT enter a dispute or arm on the proof,
+join one that cites it, or sign a confiscation that rests on it; for a `DisputeEnter` that carries it, it is a
+ground it cannot judge yet (DEP-03 §Grounded arms). Judges that heard of a spend at different blocks reach
+`T` at different blocks and the same verdict; one that comes later joins the dispute then. A theft costs its
+signers their vaults one window later at the judges that had not challenged it themselves. Whoever holds the
+answer needs to do nothing new: it answers the published challenge. Vector: `answer_by.json`.
+
 **A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
 accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
 that key's name, apart from everyone else's, and know that the relay finished. It learns whose those are from
