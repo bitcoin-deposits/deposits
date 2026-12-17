@@ -70,25 +70,57 @@ not show that a completion was sent, nor what the operator has since made of the
   a second payment to the address, and a second output of one transaction, as the first. The
   operator tells a payment it has credited by the `OnchainCredit` on its ledger, not by the offer's
   state.
-- The operator MUST credit such an output within the ledger's `service_response_blocks` of its
-  confirmation whether or not anyone names it. It therefore watches the address of every offer it has
-  signed, and keeps the offer across restarts, from before its signature leaves it until the deadline has passed and its chain can
-  show no further payment confirmed by it. Whether a member answered does not matter: any member it
-  ever seats can cosign an offer whose signature it has seen.
+- The operator MUST credit such an output whether or not anyone names it: once it is deep (*Depth*),
+  and within the ledger's `service_response_blocks` of its confirming block, or `D + 6` blocks where
+  those terms are shorter (DEP-06 §The payment). It therefore watches the address of every offer it has
+  signed, and keeps the offer across restarts, from before its signature leaves it until the deadline has
+  passed and its chain can show no further payment confirmed by it. Whether a member answered does not
+  matter: any member it ever seats can cosign an offer whose signature it has seen.
 - An offer the operator holds completed, expired or cancelled still owes a payment that confirmed by
   its deadline. Only the deadline ends an offer.
 - Once means once however the payment reaches the operator. A named completion, the watch and any
   other path that credits decide and commit as one step: "is this output credited?" is read from
-  the history the credit extends, updates still being cosigned included. Two `OnchainCredit`s
+  the history the credit extends, updates still being cosigned included, and all of it: an operator or a member that keeps only its newest updates at hand still answers for what the older ones credited. Two `OnchainCredit`s
   naming one output are not a rule break (no verifier rejects a repeated outpoint, and recorded
   ledgers hold them); a member MAY refuse to cosign an `OnchainCredit` that names a funding address
   when the history it holds already credits that output to that address. That refusal is policy
   and is never evidence.
 - A payment is owed its credit whether or not its output has since been spent: the evidence names
   the output in its block, not a coin. The set of unspent outputs does not show a payment spent
-  before the operator looked, so the watch reads the blocks themselves: each block once, its
+  before the operator looked, so the watch reads the blocks themselves: each block once, when it is `D` deep, its
   outputs matched against the address of every watched offer, from the height the offer was made
   at. It keeps its place across restarts, and after a reorganisation reads again from the fork.
+
+**Depth** (ruled 2026-12-16). Money from the chain is credited once it has `D` confirmations: DEP-03's
+default for a vault, 6 on mainnet, 3 on testnet and signet, 1 on regtest. A payment confirmed at
+height `C` has them when the tip is at `C + D − 1`. This is policy, as DEP-03's is, and never judged:
+whether an update conforms cannot hang on how deep a chain was when someone looked, so a credit made
+too early stays a conforming update, and replays as one.
+
+- The operator appends nothing for a payment before then, the `DepositOpen` its credit would need
+  included. A payment that a reorganisation of fewer than `D` blocks removes leaves nothing behind;
+  confirmed again in another block, it is credited once, `D` deep in that block, and is owed if that
+  block is at or below the deadline. A completion that names a payment too early is answered with an
+  error that says "not yet" and the confirmations it has.
+- A member MUST NOT cosign an `OnchainCredit` that names a `funding_address` until its own chain shows
+  that output paying that address, worth at least the credited amount, with `D` confirmations; nor
+  a `MigrationCredit` of an accept the ledger's operator made (DEP-20 §8.3) until the migration output
+  has them. It answers "not yet", and the operator asks again at a later block. An accept taken over
+  with custody (DEP-06 *Residue*) waits for nothing, and neither does evidence that credits nothing. An
+  `OnchainCredit` that names no address is the operator's own word, as before.
+- `D` is the network's, the same for everyone. An operator that waits longer than that does so in its own
+  time: it is still due by the block DEP-06 counts.
+- *What an operator signs meanwhile.* The proof that a payment was left out is the next update the
+  operator signs past the payment's due block, whatever it is for. So it MUST NOT sign an update whose
+  `block_height` is at or past the due block of a payment it has not credited, or of one that may be in a
+  block its watch has not read while an offer still runs at that block. It credits first, then signs. The
+  quorum's own operations (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`) are let through, since past
+  `quorum_expiry` no credit can be cosigned until a `QuorumBegin` is. Refusing to credit so buys an
+  operator nothing: its ledger stops, or it is proved.
+- The offer keeps its room (§Obligation Limits) until the watch has read through the deadline, `D − 1`
+  blocks behind the tip, so a payment in the offer's last block still has it when it is credited.
+- A `make_offer` answer SHOULD carry `credit_confirmations`, the `D` above, so a wallet can say what it is
+  waiting for. It is information, not a term: nothing is judged by it.
 
 (Found 2026-12: deposits-rust credited the first payment it found and then held the offer completed,
 refused a completion of an offer it had marked expired, and credited only the first of two outputs of
@@ -96,11 +128,20 @@ one transaction; cl-deposits kept offers in memory, so after a restart a complet
 offer, and watched no address. In each case an honest operator left a real payment uncredited and the
 proof of it was true.)
 
-The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit after sufficient confirmations, this evidence is used to construct a fraud proof (see DEP-06).
+The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06).
+
+**Whom an offer may name.** An offer is a debt once a payment to it confirms, and its first credit needs the
+deposit. So an operator MUST NOT sign an offer, nor an invoice, for a deposit that is not open and whose
+`DepositOpen` a member would refuse: the descriptor is valid (DEP-16 §Descriptor validity, the test a member
+puts to the `DepositOpen` itself; `descriptor_validity.json`) and no longer than the quorum takes, nor than
+8192 bytes where no member declared less. A payment to such an offer could never be credited, so that a
+stranger's 330 sats convicted the operator (DEP-06), or stopped the ledger of one that signs nothing past the
+block a credit is due. The offer outlives the quorum it was signed under: an operator does not seat a member whose
+`max_descriptor_bytes` is below what it promises credits under.
 
 ### Credit (disc 35)
 
-When the operator confirms a deposit to the funding address, they append `OnchainCredit` with the txid, vout, amount, and funding address.
+When a payment to the funding address has the confirmations §Depth asks, the operator appends `OnchainCredit` with the txid, vout, amount, and funding address.
 
 ### Withdrawal
 
@@ -258,7 +299,7 @@ Wallets SHOULD prefer the HTLC-bridge model when they can be online during recei
 
 Wallets retain signed and co-signed offers and (legacy-deterrence-mode) invoices until the corresponding credit appears on the ledger or the deadline expires. Without this evidence, fraud cannot be proven for the paths that rely on evidence:
 
-- **On-chain**: if the offer's deadline block passes with sufficient confirmations but no credit, the wallet constructs a fraud proof autonomously (see DEP-06).
+- **On-chain**: if a payment confirmed by the offer's deadline is not credited by the block it is due (DEP-06 §The payment), the wallet constructs a fraud proof autonomously (see DEP-06).
 - **Lightning, HTLC-bridge mode**: no evidence retention required. The bridge is atomic by construction — if the operator received an upstream HTLC matching a wallet-held preimage and the on-ledger `TransferLock` never appeared, the operator's upstream HTLC simply times out and the payer is refunded. There's nothing to prove because there's no theft path.
 - **Lightning, legacy deterrence mode**: the wallet retains the co-signed invoice. If a payer provides the preimage proving payment, and no `InvoiceCredit` appears on the ledger, the wallet constructs an `Uncredited Lightning` fraud proof with the preimage as evidence.
 
@@ -292,7 +333,7 @@ The operator's own credits (a control command, a buffer fill) are held to the sa
 
 An offer bounds one payment, not how many: every output that pays its address by the deadline is owed a credit (§Completion), so a payer who pays an offer twice can be owed more than the offer's maximum held. The payer parts with real coins to do it; the rule above does not cover that case.
 
-Left there, that case convicts an honest operator: one offer, paid until its credits fill the reserves and then once more, leaves a payment the operator cannot credit, and DEP-06 convicts it on that payment. **Open, for a ruling:** what an offer is owed in total (see deposits' register, "An offer paid again and again"). Until it is ruled, an operator answers such a payment within what is judged today, which is that an `OnchainCredit` names the output and not its amount (DEP-06 §The payment): a payment its room cannot hold in full is credited what the room holds, and one it cannot hold at all is credited 1 msat, out of a slack that its promises and its own credits leave free (cl-deposits and deposits-rust keep 1000 msat, so `promised + amount` is held to `reserves` less that). The rest of such a payment stays with the operator on the chain and is owed back to its payer; nothing judges that return. This is operator policy: a verifier reads none of it. It does not extend to what a confiscation left unpaid: an operator that took custody credits that whole (DEP-06 §Confiscation obligations, "Residue"), sizes its reserves for it and for the slack beside it, and holds its room until then; a payment to an offer of its own that is older than its custody waits for that.
+Left there, that case convicts an honest operator: one offer, paid until its credits fill the reserves and then once more, leaves a payment the operator cannot credit, and DEP-06 convicts it on that payment. **Open, for a ruling:** what an offer is owed in total (see deposits' register, "An offer paid again and again"). Until it is ruled, an operator answers such a payment within what is judged today, which is that an `OnchainCredit` names the output and not its amount (DEP-06 §The payment): a payment its room cannot hold in full is credited what the room holds, and one it cannot hold at all is credited 1 msat, out of a slack that its promises and its own credits leave free (**Slack** below; `promised + amount` is held to `reserves` less that). The rest of such a payment stays with the operator on the chain and is owed back to its payer; nothing judges that return. This is operator policy: a verifier reads none of it. It does not extend to what a confiscation left unpaid: an operator that took custody credits that whole (DEP-06 §Confiscation obligations, "Residue"), sizes its reserves for it and for the slack beside it, and holds its room until then; a payment to an offer of its own that is older than its custody waits for that.
 
 Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
 
@@ -302,6 +343,8 @@ Test vector: [`vectors/reserve_rules.json`](vectors/reserve_rules.json) (`promis
 
 - **Lifetime.** An offer is open for at most 1008 blocks, about a week (`blocks_valid` above that is refused): long enough for an exit that pays the offer to wait for its source's next rotation (DEP-20 §10). An invoice expires within an hour.
 - **Backed and unbacked promises.** A promise is *backed*, up to its deposit's current balance, when the request for it came from a key of that deposit's descriptor (the request's sender, or the account it is attested for, DEP-04 §Subkeys). Everything else is unbacked: a promise to a deposit that does not exist or is empty, one asked by another key, and the part of an owner's promises above its balance. Unbacked promises together may hold at most half of the free room (reserves − obligations − an outstanding accept); a request that would add to them past that is refused.
+
+- **Slack.** 1,000,000 msat of the reserves stay free of promises and of the operator's own credits, for the 1 msat credits above. The slack is the number of payments past its room an operator can answer: after the last one, a payment is owed that cannot be credited, and the operator can sign nothing more from that payment's due block on (DEP-06 §The payment). Each is an output of at least 330 sats (or the offer's minimum, if that is more) and its fees, and the operator keeps it, so using up the default costs an attacker 330,000,000 sats or more; it costs the operator 1000 sats of room. It is a setting (`CLD_REPEAT_CREDIT_SLACK_MSAT` in cl-deposits, `DEPOSITS_REPEAT_CREDIT_SLACK_MSAT` in deposits-rust; a whole number of msat, and anything else is the default). A ledger whose reserves are no more than the slack can promise nothing. The first payment to an offer was promised, so it is credited whole even where that takes slack, which happens when the setting was raised, or reserves were lost, after the promise. An operator SHOULD be told when half its slack is gone, since somebody is then using it up: both write `SLACK RUNNING OUT` to the log at half, and again each time what is left has halved.
 
 So strangers, under any number of keys, hold at most half the free room, and no promise outlives its week (an offer) or its hour (an invoice) unless it is asked for again; a depositor that holds a balance can always be promised as much again as it holds, whatever strangers ask. What this leaves open: the unbacked half can still be taken for nothing and taken again when it lapses, which keeps out a *new* depositor's first on-chain or Lightning funding of that ledger (it can still be paid by transfer, which needs no room); and to hold backed room an attacker must hold that much balance on the ledger, so shutting out the depositors too costs it deposits worth a third of the room.
 
