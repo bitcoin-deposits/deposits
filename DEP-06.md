@@ -984,6 +984,13 @@ vault, not left to the winner's goodwill.
   keeps of it. The fold reads a record whose offer carries no `operator_signature`, its cosignature valid over the
   earlier digest (§The offer), since forks recorded before December 2026 hold some; it adds nothing below unless it is
   a recorded offer.
+  *Before the arm, not after it.* What is not on a fork below its arm is not owed by the confiscation. A member
+  therefore reads the Kind 9101 broadcasts under the ledger's tag to their end before it arms, and records each
+  payment they prove. A read that failed, was cut short, or left a proof that its chain cannot judge yet is not
+  "no proofs": the member does not arm on it, and reads again. A silent relay or a crowd of proofs MUST NOT keep it
+  from arming, though: once no more than a third of the arm window (DEP-03) is left, rounded down but at least 2
+  blocks and at most 6, it arms with what it has, and its operator is told. This is a member's conduct; no judge
+  looks at it. (Found 2026-12-17: both implementations took an unanswered read for an empty one and armed at once.)
 - **Dangling set.** Over the participants of the eligibility cut, the distinct source
   `QuorumBegin`s (by `new_outpoint_txid`, `migration_vout`) recorded on their forks below their
   `DisputeArmed` that show a migration which paid the accept outstanding at the fork point (§The
