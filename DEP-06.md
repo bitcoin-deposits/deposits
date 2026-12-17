@@ -346,8 +346,17 @@ so a source that pays one and keeps that update to itself until the deadline has
 receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
 could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
 before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
-proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+proof again, and enters if it still stands. It keeps `h` across a restart.
+One migration (one source notice and `QuorumBegin`, against one receiver) has one `h`, whichever update of the
+receiver's a proof of it names: the receiver signs new ones all the time, and none starts the wait again. A receiver shown the proof
 SHOULD publish the source updates it carries and credit the migration.
+
+*What ends the wait.* Once it waits, the proof held is all that decides: the wait ends when the migration has
+been credited, or when that proof is itself judged false, and otherwise in a dispute. Nothing that arrives
+meanwhile touches it. In particular the refusal of another proof with the same hash says nothing of the one
+held: the hash does not cover the source chain a proof carries, so anyone, the accused included, can send a
+copy that has the hash and is false. A verifier that cannot judge the proof when its window closes (it was
+down, its chain does not answer) holds it until it can, however long that takes.
 
 Two readings do not wait. The grounds of a `DisputeEnter` (DEP-03 §Grounded arms) are judged on the chain
 it forked from: a `MigrationCredit` above its `last_valid_sequence` answers nothing, so what is signed after
@@ -422,6 +431,39 @@ nothing of it on the relay challenged a confiscation, could not rebuild it from 
 carries only the dispute's updates, without the base chain, and proved an honest lottery participant
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
+
+**A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
+accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
+that key's name, apart from everyone else's, and know that the relay finished. It learns whose those are from
+the ledger's own chain, as its replica and the relays hold it: a judge that looked only in its replica, and had
+none, knew nobody to ask for, and 32 answers by anybody left it without a verdict for good (vector:
+`answer_parties.json`). Only where neither gives it the chain does it have to read everyone's. Where the relay did not finish, the judge
+cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key's answers **to
+the spend it judges**: newest first, until it holds 64 of them or 16 MB, whichever comes first. It MAY also
+stop where a read is cut short and the key has published one larger than 250 kB there (the largest answer on
+record is 98 kB). What a key publishes past that is its own loss, and holds off no verdict on it. A bound over all the key's
+answers for the ledger is not enough: anyone can challenge an honest signer over 70 old spends, and its 70
+honest answers would bury the one that matters. An answer therefore carries the spend's `txid`, as its
+content writes it, in a tag `x`, and a judge asks for those by key and `x`; it also reads the key's newest
+64 without regard to the tag, for an answer published before this rule. A node
+SHOULD NOT answer a challenge of a spend again with nothing new to say, whatever anchor or fault the new one
+names; what it does publish again SHOULD hold all that its earlier answer to that spend held, so that the
+newest is the one that matters. Of the arm manifests that rebuild a spend (DEP-03 §Arm manifests) it SHOULD
+publish one: a set that also names arms the cut drops rebuilds the same spend, so a disputant with a few such
+arms can make any number of them, and they would push the signer's own updates out. What a judge keeps of answers it counts by who **published** them, not by
+who signed the updates in them: anyone can publish an honest signer's own old updates. Answers by anyone
+else it SHOULD read as well; that read may be cut short without holding off a verdict, or any stranger could
+hold off every one. An honest signer's answer is published under its own key. (Found 2026-12-17: 32 large
+answers by a stranger hid an honest signer's from both implementations.)
+
+The tag only helps to find an answer: what an answer says is its content, whose `txid` is the one that
+counts. One without the tag, or with a wrong one, is worth the same once the second read has found it; a
+signer that tags its answers right never depends on that. Each part of an answer sent in parts is an answer
+and carries the tag. Vector: `challenge_answer_tags.json`.
+
+**A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
+accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
+away too, whatever a stranger heaps on top of them.
 
 **A chain view that is not today's.** A chain backend that is syncing, or stuck, answers every question
 without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
@@ -500,7 +542,7 @@ A verifier always checks the proof's own evidence. For a proof that needs embedd
 3. Confirms the last link reaches the accused ledger
 4. Fetches and verifies signatures on each referenced update
 
-**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; a type that needs an embedding also rests on the embedding's update; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs per accused ledger, preferring those nearest to judgeable when full, SHOULD drop a proof held for an hour unjudged, and SHOULD NOT wait on the catch-up while handling other traffic. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
+**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; a type that needs an embedding also rests on the embedding's update; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs per accused ledger, preferring those nearest to judgeable when full, SHOULD drop a proof held for an hour unjudged (one that waits for a chain that does not answer is not late), and SHOULD NOT wait on the catch-up while handling other traffic. A proof's hash does not cover all it is judged by (a cosignature, a `proof_sequence`, the chain it carries), so proofs held are told apart by all their fields and not by the hash: the verdict on one, or its presence, MUST NOT end or prevent the wait of another that has its hash. Anyone can make any number of such copies, so those of one hash count as one of the 32, a member SHOULD hold at most 4 of them, and a copy MUST NOT displace any proof. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
 
 ## On-chain vs Lightning Evidence
 
@@ -645,7 +687,7 @@ Each step is decided from the ledger and the chain alone, and taken again until 
 - Former members first, those of the quorum the dispute ended. Three or more that consent seat a quorum by themselves, of the largest valid size. They are asked before any outsider, and no outsider is asked while one of them may still answer, so that a quick stranger does not take a former member's seat. The winner need not wait for the others once those that consented fill the largest valid quorum the former members could seat.
 - With one or two, outsiders fill exactly the seats missing to the smallest valid quorum (3), never more.
 - Outsiders alone MUST NOT reach the new vault's tier-0 threshold. With no former member consenting they would, so the winner seats nobody, logs why and tries again.
-- An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. The default is a third of the claim output.
+- An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. That `QuorumBegin` MUST be on the ledger's chain, verified from its `LedgerOpen`: the operator's signature alone proves nothing of what the vault owes, since it can copy a vault's `QuorumBegin` into ledgers that do not exist and call its depositors' reserves its own. An output counts once, however many ledgers name it, at the least any of them shows (2026-12-17). The default is a third of the claim output.
 - The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose. Within that, the winner SHOULD ask operators of ledgers it already holds before those it knows from an advertisement alone, each group in random order: which ledgers it holds is its own choice, and a relay may carry any number of advertisements from operators long gone.
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
@@ -1036,16 +1078,29 @@ vault, not left to the winner's goodwill.
     and one that never rotates owes its rotation, not yet the residue: no proof 11 stands against it.
   - *What it MUST credit.* A migration the confiscation swept, and a payment **on record** before
     the acquire: named by an `ObligationRecord` on the new operator's own chain since the
-    `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
-    dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
-    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
-    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
-    stranger's record shows nothing the winner had cause to read. The record is the proof itself: proof 11's
+    `QuorumBegin` whose vault was confiscated, or beneath an arm that the lottery it claimed drew
+    among (ruled 2026-12-16). The claim fixes those arms: they are the keys and commitments its
+    revealed leaf names (DEP-03), whether the full set's or a subset's. A sole participant's leaf
+    names none, so there only the new operator's own chain counts. A record is *beneath* an arm when
+    `previous_hash` leads from that `DisputeArmed`, by the same key and with that commitment, back to
+    the record and on to a `DisputeEnter` that forks off from that `QuorumBegin` on and before the
+    acquire, each update signed by the key, a member of the quorum that `QuorumBegin` seated. An arm
+    whose chain breaks off before such an entry has nothing beneath it. Where a key signed several
+    arms with that commitment, a record counts only if it is beneath each of them: the chain cannot say
+    which was drawn, only the key's owner can bring that about, and a second fork signed later so adds
+    nothing. A verifier looks for them on the relays too, and while its chain does not show the claim it
+    has no verdict (§Judging a proof). Any other fork's record shows nothing the winner had cause to
+    read; anyone may date one back. The record is the proof itself: proof 11's
     `uncredited_proof` MUST be one on record byte for byte. Another record of the same payment, under an
     offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
     keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
-  - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
+  - *Beneath the other arms.* The records beneath the arms its claim names bind the new operator: it MUST
+    credit those. An arm that did not reveal is not named by a subset's leaf, nor any other arm by a sole
+    participant's, and the chain then shows no judge that the winner owes what is beneath it. The new
+    operator SHOULD credit that too, of every arm of that lottery it holds: whoever made such a payment did
+    nothing wrong. Left, it convicts nobody.
+  - *Proven later.* A payment on no such record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
     convicts nobody.
   - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room
