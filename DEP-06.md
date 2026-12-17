@@ -142,10 +142,14 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
   answer to the challenge (§Spend challenge), found anywhere and at any time, rejects the proof.
   A verifier that finds none accepts it only if it could read every place answers go
   (§Spend challenge, "A lapse is judged where answers are read"); otherwise it reaches no verdict.
+  Nor does it while whether the spend is the confiscation turns on a ground it cannot judge yet
+  (DEP-03 §Grounded arms).
   An answer is positive evidence, so whoever holds one can always rebut; the window only bounds how
   long silence is tolerated.
 
-Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
+A verifier that does not hold the spent ledger from its `LedgerOpen` to the `QuorumBegin` the proof names reaches no verdict (§Judging a proof), wherever it judges the proof: as a received one, or as the ground of a `DisputeEnter`.
+
+Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `spent_ledger_held.txt` (the spent ledger held to each length), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
 
 ### What a signature covers
 
@@ -390,7 +394,13 @@ or arms on one, a node MUST have re-read every place this section says answers g
 reads: the spent ledger's updates and the Challenge Answer events published to it; and its own
 store) and found no answer. A node that cannot read them (no relay answers it, or none holds the
 spent ledger) reaches no verdict: it publishes nothing, keeps the challenge owed and judges it again
-later, as a judge that cannot read the relay does for any spend. A verifier receiving a lapsed proof
+later, as a judge that cannot read the relay does for any spend. Nor does it lapse while the judge
+has no verdict on whether the spend is the confiscation: a ground it cannot judge decides it (DEP-03
+§Grounded arms), or its chain did not answer for a pledge or an output the rebuild reads. Where a judge
+needs time to try what grounds it cannot judge may come to, it MUST answer on what was published when it
+was first asked, and what is published since MAY only excuse the spend: otherwise each new entry would
+put the verdict off. An unanswered
+question is never "no such output", and is asked again. A verifier receiving a lapsed proof
 does the same before accepting it. This holds under every ruleset (DEP-18): it only narrows what
 convicts. (Regtest `confiscation-answer`, 2026-11-04: a judge that followed the base ledger but read
 nothing of it on the relay challenged a confiscation, could not rebuild it from the answer, which
@@ -398,15 +408,42 @@ carries only the dispute's updates, without the base chain, and proved an honest
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
-**A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can
-the accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by
-under that key's name, apart from everyone else's, and know that the relay finished. Where it did not, the
-judge cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key, at no
-less than the newest 64 answers or 16 MB (the largest answer on record is 98 kB): what a key publishes past
-that is its own loss, and holds off no verdict on it. Answers by anyone else it SHOULD read as well; that
-read may be cut short without holding off a verdict, or any stranger could hold off every one. An honest
-signer's answer is published under its own key. (Found 2026-12-17: 32 large answers by a stranger hid an
-honest signer's from both implementations.)
+**A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
+accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
+that key's name, apart from everyone else's, and know that the relay finished. Where it did not, the judge
+cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key's answers **to
+the spend it judges**, at no less than the newest 64 or 16 MB (the largest answer on record is 98 kB): what
+a key publishes past that is its own loss, and holds off no verdict on it. A bound over all the key's
+answers for the ledger is not enough: anyone can challenge an honest signer over 70 old spends, and its 70
+honest answers would bury the one that matters. An answer therefore carries the spend's `txid`, as its
+content writes it, in a tag `x`, and a judge asks for those by key and `x`; it also reads the key's newest
+64 without regard to the tag, for an answer published before this rule. A node need not answer a challenge
+repeated with nothing new to say. What a judge keeps of answers it counts by who **published** them, not by
+who signed the updates in them: anyone can publish an honest signer's own old updates. Answers by anyone
+else it SHOULD read as well; that read may be cut short without holding off a verdict, or any stranger could
+hold off every one. An honest signer's answer is published under its own key. (Found 2026-12-17: 32 large
+answers by a stranger hid an honest signer's from both implementations.)
+
+**A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
+accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
+away too, whatever a stranger heaps on top of them.
+
+**A chain view that is not today's.** A chain backend that is syncing, or stuck, answers every question
+without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
+arming, confiscating and signing a confiscation while its backend reports headers more than one block
+past its blocks, reports its first sync, has not answered for 2 minutes, or has a newest block more
+than 3 hours old, or 2 hours ahead, by the node's clock. While it lacks blocks it has headers of, or does
+not answer, the node MUST also refuse to cosign; in the other cases the height rule of DEP-02 suffices.
+(On regtest, where blocks come when
+someone makes them, the first sync and the age of a block say nothing.) What it would have judged has no
+verdict, and is judged once the view is in order. A node SHOULD tell its operator at once, and SHOULD
+list what has no verdict, since when and why.
+
+**A block that cannot be read.** A watch that scans blocks for spends of vaults MUST NOT pass a block its
+backend did not give, and MUST judge the spends it found in the blocks after it. A pruned backend never
+gives an old one: past 288 blocks below the tip the watch goes on, and SHOULD tell its operator which
+block it has not seen. When the backend does not give the tip's block either, it waits at any depth.
+(2026-12-16.)
 
 What an answer is not. A child of `H` that is not a rotation naming the spend proves nothing about
 the spend's signers: it is exactly what an honest confiscation looks like (the operator's own next
