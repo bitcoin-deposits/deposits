@@ -847,7 +847,11 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    refuses it. It can't leave out a proof (3). Members that dispute a lapsed quorum at once have until
    then to confiscate by majority with every armer in; a fix needs a new rule (v10).
    Before a node proposes or signs a confiscation, a re-arm spend or a subset claim, it MUST have read
-   the dispute from its relays, and MUST NOT take a read they did not finish for the whole.
+   the dispute from its relays, and MUST NOT take a read they did not finish for the whole. One
+   party to a dispute cannot hold up the others by publishing without end: a builder or voter reads
+   at most 10,000 events or 32,000,000 bytes of one key's updates of a dispute, and one that exceeds
+   this has no arm in any proposal it makes or signs (2026-12-17). Its `DisputeEnter` still counts toward the dispute's shape
+   and accused.
 5. *A judge without a manifest* never proves anything from a failed rebuild. It challenges, and a
    lapse proves the spend, as for any anchored spend (DEP-06 §Spend challenge). A published manifest
    that does not reproduce the spend is no answer.
