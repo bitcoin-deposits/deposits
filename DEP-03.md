@@ -588,15 +588,14 @@ dispute's fork point does not seat gives the dispute neither its shape nor an ac
 that `QuorumBegin` lists it, its parity byte included: the same update under the other parity still verifies,
 and anybody can publish it; such a copy counts for nobody and takes nobody's place. Not seated are a member
 added after that `QuorumBegin`, one it left out, an earlier operator, and the operator it accuses. With no
-`QuorumBegin` at the fork point there is nobody to seat and no vault, and every entry counts. Who may arm
-is not changed here, but an arm on such an entry whose grounds cannot be judged yet is excluded, and stops no
-cut. (One stranger's entry, on a proof about a ledger nobody holds, can never be judged. Published before the
+`QuorumBegin` at the fork point there is nobody to seat and no vault, and every entry counts. An arm on
+such an entry whose grounds cannot be judged yet is excluded, and stops no cut. (One stranger's entry, on a proof about a ledger nobody holds, can never be judged. Published before the
 confiscation it stopped every member that read it from building one; published at any time it left an honest,
 confirmed confiscation without a judge to excuse it, and the lapsed challenge convicted its signers.) A judge
 applies this from `strict-lottery-v8` on; under an earlier ruleset every entry counts, as it did. Vectors
 `confiscation_unjudgeable.txt`, `dispute_entrants.txt`.
 
-*Participation is open, winning is grounded (informative).* Anyone may arm, for any motive: a member may copy another's valid grounds into its own `DisputeEnter` simply because joining looks worthwhile, and motive is never examined. But the winner's fork becomes the ledger's canonical history, so under `grounded-arms-v7` (DEP-18) only an arm whose fork's `DisputeEnter` has grounds counts in the cut (§Grounded arms below). Cosigners therefore never sign a lottery that could make a `DisputeEnter` without grounds canonical. (Signet soak, 2026-11-02: an arm on cld1's fork, whose `DisputeEnter` cited a proof every verifier had rejected, was a participant in F's lottery.)
+*Participation is open to members, winning is grounded (informative).* Any member may arm, for any motive: it may copy another's valid grounds into its own `DisputeEnter` simply because joining looks worthwhile, and motive is never examined. But the winner's fork becomes the ledger's canonical history, so under `grounded-arms-v7` (DEP-18) only an arm whose fork's `DisputeEnter` has grounds counts in the cut (§Grounded arms below). Cosigners therefore never sign a lottery that could make a `DisputeEnter` without grounds canonical. (Signet soak, 2026-11-02: an arm on cld1's fork, whose `DisputeEnter` cited a proof every verifier had rejected, was a participant in F's lottery.)
 
 **Grounded arms (`grounded-arms-v7`).** When the ruleset in force at the dispute's fork point
 (the `protocol_version` of the latest `QuorumBegin` or `QuorumUpgrade` at or below it, else the
@@ -667,14 +666,36 @@ fork; a re-arm replaces the declaration). Let `E` be the highest signed-header `
 those updates. Under v2 signing the header's `block_hash` binds that height to a real block, so an
 armer cannot place E in the future; backdating its own arm lowers E only if it is the latest armer,
 and an honest armer's pledge, confirmed before it arms, is still created at or below E.
+**Only a member's arm counts** (proposed 2026-12-16). An arm by a key the `QuorumBegin` governing at the
+dispute's fork point does not seat (the key as it lists it, parity byte included) is disregarded before the
+snapshot, as an ungrounded one is: it neither moves E nor becomes a participant, in round 1 and in every
+re-arm round. A key and an arm cost nothing, the draw gives every participant an equal chance, and a claim needs
+only the preimages and the winner's signature, so strangers who published more arms than the members had the better
+chance of the vault, and needed no coin.
+A member that the fork point's `QuorumBegin` left out is not seated, though an earlier one seated it: to
+count it, an operator could seat keys of its own once and keep their claim for ever.
+Builders and voters MUST apply this and condition 5 below under every ruleset from `strict-lottery-v8` on: their
+cut is then one of a subset of the arms, which every judge accepts. A judge applies them from
+`confirmed-vault-v10` on, and excuses a confiscation of an earlier ruleset that drew among other arms, or took
+other coins: honest signers built such lotteries (13 recorded confiscations, with a member their last `QuorumBegin`
+had left out). Where no member can take part (each is accused, or none arms) no confiscation is built, whoever
+else would arm, and the vault waits for the tiers that open later (§Confiscation ladder).
+
 An armer is a **participant** iff all of:
 
 1. `replacement_collateral_amount ≥ obligations × collateral_ratio + claim_fee_floor`, where
    `obligations` is the total deposit value owed at `last_valid_sequence` (the lottery output
    covers exactly this amount, so only the ratio padding and fee come from the replacement);
 2. the outpoint was confirmed in a block at height ≤ E;
-3. the outpoint was unspent as of the end of block E (spent in a block > E, or not at all); and
-4. its value is ≥ `replacement_collateral_amount`.
+3. the outpoint was unspent as of the end of block E (spent in a block > E, or not at all);
+4. its value is ≥ `replacement_collateral_amount`; and
+5. (proposed 2026-12-16) its script is the armer's own address: the P2TR output of its x-only key with no script tree
+   (BIP-86), or the P2WPKH of its key. Nobody can then pledge another's coin, and
+   nobody's pledge is in doubt because another named it. A coin held any other way (a delegate's, a multisig's) is
+   moved to the armer's own address and confirmed there before it arms.
+
+One x-only key has one share: where a `QuorumBegin` seats a key in both parities, the arm of the one
+listed under the lower byte counts, if it is a participant, and the other's does not.
 
 Only the confirmed chain counts: mempool state is never consulted, so the verdict is stable once
 E is buried, including after the winner spends its pledge into the claim. `claim_fee_floor` is
@@ -716,7 +737,7 @@ Concretely, once the confiscation confirms in block C:
   c30c1b29 and emptied round 2). Vector: `rearm_round_agree.json`, the `late_enter` cases (the
   12bc96d2 data, and two repeat entries on it: one below Q, one naming a higher fork point).
 
-Vector: `armer_eligibility.json`, the case with a `confiscation_height`.
+Vector: `armer_eligibility.json`, the case with a `confiscation_height`; its last case is condition 5.
 
 **Arm manifests (`strict-lottery-v8`; ruled 2026-11-15, option A).** A `DisputeArmed` is an update
 on the armer's own fork. Nobody cosigns it, so DEP-02's six-block bound on a header's height never
