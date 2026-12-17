@@ -1,5 +1,7 @@
 # 02 — observation and response
 
+> **2026-12-17:** no confiscation pays armer shares (DEP-06 §"Withholding a reveal costs nothing"). Where this analysis counts a share, a slice or its forfeiture, read: nothing. Withholding is free, sweeps do not exist, and a member's reward is its chance to win the ledger.
+
 For each discretionary action from `01-actors.md`: who can see it, what evidence it
 leaves, who can respond, what the response costs, and the block clock it runs on.
 The point is to find where an action is (a) invisible, (b) visible but not attributable,

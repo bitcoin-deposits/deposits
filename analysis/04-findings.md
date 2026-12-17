@@ -1,5 +1,7 @@
 # 04 — findings
 
+> **2026-12-17:** no confiscation pays armer shares (DEP-06 §"Withholding a reveal costs nothing"). Where this analysis counts a share, a slice or its forfeiture, read: nothing. Withholding is free, sweeps do not exist, and a member's reward is its chance to win the ledger.
+
 Status: **holds** / **holds under condition** / **breaks** / **gap** (spec silent).
 Each entry names the goal it touches (1 stability, 2 penalty, 3 fee-driven upside).
 
@@ -184,8 +186,9 @@ members there are derelict on the same terms as for local evidence.
 
 Exhaustive model (`models/lottery_steer.py`): a single colluder cannot improve on the
 fair odds, because withholding removes them from the revealer set. Two colluders out
-of five lift P(one of them wins) from 0.40 to 0.66; three of seven from 0.43 to 0.82.
-Cost: one forfeited slice, of which they recover their pro-rata share as revealers.
+of five lift P(one of them wins) from 0.40 to 0.66; three of seven from 0.43 to 0.82
+(0.91 since every subset of the revealers has a claim leaf; two of three from 0.67 to 0.92).
+Cost: none.
 Two or more withholds fall to the recovery cascade, which an honest majority controls.
 
 This decides who gets the ledger, not whether depositors are paid; under goal 3 the

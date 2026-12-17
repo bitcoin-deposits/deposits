@@ -499,7 +499,7 @@ count of free coins cover its requirement (default 2; deposits-rust `DEPOSITS_RE
 cl-deposits `CLD_REARM_PLEDGE_RESERVE`), and logs when it skips; a new dispute's round-1 arm may take
 the last coins, since not arming a new dispute is what dereliction is judged on.
 
-Which armers take part in the lottery (and, in a punitive dispute, receive a slashing share) is a
+Which armers take part in the lottery is a
 deterministic function of the ledger and the confirmed chain, so every cosigner computes the same
 set and no single declaration can stall the dispute.
 
@@ -799,7 +799,7 @@ before another and join the set without moving E. Two members may therefore comp
 sets for a while; each refuses the other's proposal (its sighash differs), and they converge as
 the relay delivers the remaining arms. The set is **final once a confiscation confirms**: it is
 exactly the set whose lottery output the confiscation pays, and arms seen afterwards do not change
-it. Every later step (reveal, claim, attestation, armer shares, sweeps) uses that set, recovered
+it. Every later step (reveal, claim, attestation) uses that set, recovered
 from the confirmed output (members try their current cut first, then the subsets of all armers).
 Concretely, once the confiscation confirms in block C:
 

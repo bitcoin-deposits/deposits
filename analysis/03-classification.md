@@ -1,5 +1,7 @@
 # 03 — classification: holds vs theft, scale-solved vs open
 
+> **2026-12-17:** no confiscation pays armer shares (DEP-06 §"Withholding a reveal costs nothing"). Where this analysis counts a share, a slice or its forfeiture, read: nothing. Withholding is free, sweeps do not exist, and a member's reward is its chance to win the ledger.
+
 Every risk surfaced in `02-responses.md`, placed on two axes. Read against the goals
 in `README.md`: HOLD rows are goal-1 failures and are the primary concern; OPEN rows
 that are unprovable matter only where they cause a HOLD.

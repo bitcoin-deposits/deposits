@@ -916,8 +916,6 @@ same recovery spend byte for byte, so the round is fixed by public state alone:
    §Arm manifests). The window cut is not re-derived, so an arm backdated into the window after the
    spend cannot change the round that follows. Every voter of the spend publishes its manifest. A round whose participants again all withhold opens the next round the same way.
 
-The armer share slices follow `L` into `L'` (§Sweep recipients).
-
 *Unclaimed with revealers (provisional, review).* A lottery whose revealers R are non-empty but
 whose output is still unspent when the CSV-144 recovery leaf becomes spendable (`h_L + 144`) also
 opens a re-arm round, by the steps above with `h_D` replaced by `h_L + 144`. Otherwise a winner that
@@ -962,7 +960,7 @@ needs a different claim construction, not a constant change.
 
 **Punitive** (proven non-conformance):
 - The amount covering the ledger's obligations goes to the lottery output (the winner inherits those obligations against that backing)
-- The remainder (excess reserves + full collateral), less the fee and any obligation splice-outs, goes to the same lottery output, which the single winner claims (DEP-03 §Punitive custody). Arming is the gate to being a participant, revealing is the gate to staying one (see §"Arm-and-reveal forfeiture" below), and a key the dispute's grounds convict is never a participant (DEP-03 §The accused never win).
+- The remainder (excess reserves + full collateral), less the fee and any obligation splice-outs, goes to the same lottery output, which the single winner claims (DEP-03 §Punitive custody). Arming is the gate to being a participant, revealing is the gate to staying one (see §"Withholding a reveal costs nothing" below), and a key the dispute's grounds convict is never a participant (DEP-03 §The accused never win).
 - If the operator runs multiple ledgers, proof of non-conformance on one ledger can be presented to the other ledgers' quorums, triggering slashing there as well
 - Punitive disputes operate at strict majority in Tier 0. Past
   `quorum_expiry`, a valid punitive proof MAY be executed by whichever
@@ -975,46 +973,25 @@ needs a different claim construction, not a constant change.
   that is complicit or absent converts every punitive outcome into a
   respectful one by waiting.
 
-##### Arm-and-reveal forfeiture
+##### Withholding a reveal costs nothing
 
-Each armer's slashing-share output is a P2TR with two tapscript leaves:
+A participant that never reveals loses its place in the draw, and nothing else: the draw is made again
+over those that revealed (Phase 3). Earlier drafts paid each armer a share of the remainder, which one
+that did not reveal forfeited. No confiscation ever paid one, every judge rebuilds the single lottery
+output of DEP-03 §Punitive custody, and a spend that pays shares convicts its signers.
 
-- **Reveal-claim** (`OP_HASH160 <commitment_hash> OP_EQUALVERIFY <armer_xonly> OP_CHECKSIG`): the armer spends by revealing the same preimage they committed to in their `DisputeArmed` plus a Schnorr signature. Spending this leaf publishes the preimage on-chain — if the armer somehow missed the Nostr reveal window, the on-chain spend doubles as a reveal that other observers can use.
+One member alone gains nothing by it. Two or more together do: having seen the others' preimages they
+choose which of their own to show, and so among several draws. With contributions drawn evenly, the
+chance that one of k such members wins among n participants is:
 
-- **Sweep** (`<ARMER_SHARE_SWEEP_CSV_BLOCKS> OP_CSV OP_DROP` + recovery-voter threshold CHECKSIGADD pattern): after `ARMER_SHARE_SWEEP_CSV_BLOCKS = 144` blocks (~1 day, matching the lottery's recovery long-tail floor), the recovery quorum (= quorum minus original operator) can sweep the slice as forfeited.
+| n | k | all reveal | they choose |
+|---|---|---|---|
+| 3 | 2 | 0.67 | 0.92 |
+| 5 | 2 | 0.40 | 0.66 |
+| 5 | 3 | 0.60 | 0.99 |
+| 7 | 3 | 0.43 | 0.91 |
 
-The internal key is the standard NUMS point so the key path is unspendable. The recovery_voters set for the sweep leaf matches the main lottery's recovery_voters — same set, same threshold — so the two outputs' sweep semantics are in lockstep. An armer remains in the recovery set that can sweep their own slice, but the threshold requires cooperation from other cosigners, which a non-revealing armer is unlikely to get.
-
-The "abort option" — armer arms (so the dispute proceeds and the confiscation TX names them in the per-armer outputs), then withholds their reveal — now carries a real cost: their slice falls to the sweep after the CSV expires. See `tapscript_reserves::build_armer_share_output` for the implementation and the `armer_*` tests in `lottery_script_execution.rs` for the witness paths.
-
-##### Sweep recipients: pro-rata to revealers
-
-The sweep leaf permits the recovery quorum to spend the slice; the leaf does NOT constrain where the funds go (tapscript has no general output-commitment opcode). The protocol-defined contract for honest sweepers is:
-
-> **The sweep TX MUST pay the slice (less fee) pro-rata to the set of revealers, split into one P2TR output per revealer keyed by `armer.pubkey`.**
-
-A *revealer* is an armer whose preimage appears in the lottery output's claim TX witness OR in a published `CustodyLotteryReveal` event before the sweep TX is constructed. Equivalently: an armer whose preimage appears in the full-set or a revealer-subset claim, or who signed a Kind 9106 reveal that the sweepers can verify against the on-chain `commitment_hash`. The set of revealers is derivable from public evidence (chain + relay) at sweep time; sweepers are expected to compute it deterministically and agree on the resulting recipient list before cosigning the sweep TX.
-
-##### Sweep orchestration
-
-The reference flow is `deposits-node recovery forfeit-sweep <ledger_id>`: the initiating recovery-quorum member rebuilds the armer set and recovery voters from the ledger's public history, locates the lottery claim TX on-chain, extracts the revealer set from its witness, identifies the share outputs that are both unspent and past `ARMER_SHARE_SWEEP_CSV_BLOCKS`, constructs the deterministic sweep TX per forfeited share, signs, and collects the remaining threshold cosignatures via a `forfeit_sweep_sign` peer request (DEP-04 §"Request Actions").
-
-The cosigner's defense is determinism: before signing, each cosigner independently recomputes the expected sweep TX byte-for-byte from the request's claimed revealer set and fee, rebuilds the share output from its own local view of the armers, and recomputes the sighash. A sweep request that pays anyone other than the revealers — or mis-states the revealer set — cannot reproduce the bytes and is refused. Where the cosigner has independently observed the claim TX, it also cross-checks the claimed revealers against that witness directly.
-
-Math for a single sweep:
-```
-slice_value = <per-armer share from the confiscation TX>
-fee         = <sweep TX fee estimate>
-per_revealer = (slice_value - fee) / N_revealers
-dust         = (slice_value - fee) - (per_revealer * N_revealers)   // absorbed as additional fee
-```
-Order recipients by sorted `armer.pubkey` so the constructed TX is deterministic and reproducible by every honest signer.
-
-Edge case — `N_revealers == 0`: no one revealed at all, so the lottery output itself goes to the
-re-arm round (Phase 4). The share slices follow it: sweepers MUST pay them into the re-arm round's
-lottery output, never to the accused operator. Until that round exists the slices stay unswept.
-
-Honest-sweeper enforcement: a sweep TX whose outputs deviate from this pro-rata-to-revealers contract is publicly observable. Sweepers who construct a deviating TX are themselves cosigners of the same ledger, and the deviation is a form of provable misbehavior. A `MaliciousSweep` fraud-proof type may be added later; for now the contract is enforced by recovery-quorum honesty and the social/reputational cost of public deviation. This is no stronger an honesty assumption than the recovery-quorum already requires for the lottery's own recovery long-tail.
+This decides who takes the ledger, not whether its depositors are paid: whoever wins owes them the same.
 
 ### Confiscation obligations (DEP-20 §8.3)
 

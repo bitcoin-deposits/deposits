@@ -1,5 +1,7 @@
 # 01 — actors and their discretion
 
+> **2026-12-17:** no confiscation pays armer shares (DEP-06 §"Withholding a reveal costs nothing"). Where this analysis counts a share, a slice or its forfeiture, read: nothing. Withholding is free, sweeps do not exist, and a member's reward is its chance to win the ledger.
+
 An "actor" here is a role, not a machine. One key can play several roles at once
 (an operator is normally also a quorum member elsewhere, a courier is a deposit holder,
 a bridge is a deposit holder with an LN node). Coalitions are treated in §9.
