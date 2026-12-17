@@ -14,7 +14,7 @@ This document specifies fraud proof construction, embedding, broadcast, and veri
 
 4. **Inactive quorum member**: a member was active (their ledger has updates after the fraud) but did not initiate a dispute within the required block window.
 
-5. **Non-conforming update**: the operator signed a ledger update that violates protocol rules (e.g., spending more than balance, invalid fee collection), including the header rules of DEP-02 §Block height and hash: a `block_height` below its predecessor's, or no `block_hash` (a hash not on the verifier's chain is never a fault).
+5. **Non-conforming update**: the operator signed a ledger update that violates protocol rules (e.g., spending more than balance, invalid fee collection), including the header rules of DEP-02 §Block height and hash: a `block_height` below its predecessor's, or no `block_hash` (a hash not on the verifier's chain is never a fault). Every rule counts, those judged from the state before the update included (a fee against the deposit's schedule and last assessment, a completion's witness and a failure's balance against the lock it resolves, an upgrade against the ruleset and the members' declarations), and whoever searches a ledger for such an update (to find where a dispute forks, or the grounds of a confiscation that came without a proof) judges each one exactly as a verifier of a proof of it does. Vector: `fault_search.json`.
 
    An operator-signed update that extends nothing in the ledger's history (its `previous_hash` links to no update) is not itself fraud, even though v2 signatures make it attributable: it is provable only as `Equivocation` (it conflicts with another update at its sequence) or as a non-conforming update (if it is cosigned).
 
@@ -89,9 +89,10 @@ that is absent, or null, adds no bytes. Present, it must be what it says: an emp
 payment's owner; the evidence also carries the deposit's `descriptor` (not hashed: verifiers check it
 hashes to `deposit_id`), which gives the owner's address. The deadline is **never carried**: a
 verifier ignores the evidence's `required_confirmations` and requires the operator's update at
-`proof_sequence` to be signed at a `block_height` at least the ledger's governing `service_response_blocks` (as for migration
-evidence: the largest a seated member of the `QuorumBegin` governing `proof_sequence` declared, 72
-if none) after the payment's confirming block. What else a verifier requires: §The cosigner and
+`proof_sequence` to be signed at a `block_height` at least `W` after the payment's confirming block: the
+ledger's governing `service_response_blocks` (as for migration evidence: the largest a seated member of
+the `QuorumBegin` governing `proof_sequence` declared, 72 if none), or the time a credit takes where
+that is longer (§The payment). What else a verifier requires: §The cosigner and
 §The payment.
 
 For `UncreditedOnchainPayment` with DEP-20 §8.3 migration evidence (JSON variant
@@ -141,10 +142,14 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
   answer to the challenge (§Spend challenge), found anywhere and at any time, rejects the proof.
   A verifier that finds none accepts it only if it could read every place answers go
   (§Spend challenge, "A lapse is judged where answers are read"); otherwise it reaches no verdict.
+  Nor does it while whether the spend is the confiscation turns on a ground it cannot judge yet
+  (DEP-03 §Grounded arms).
   An answer is positive evidence, so whoever holds one can always rebut; the window only bounds how
   long silence is tolerated.
 
-Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
+A verifier that does not hold the spent ledger from its `LedgerOpen` to the `QuorumBegin` the proof names reaches no verdict (§Judging a proof), wherever it judges the proof: as a received one, or as the ground of a `DisputeEnter`.
+
+Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `spent_ledger_held.txt` (the spent ledger held to each length), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
 
 ### What a signature covers
 
@@ -261,11 +266,16 @@ it
 - pays the scriptPubKey of `funding_address`, and exactly `amount_sats`, which is no less than the offer's
   `min_sats` (DEP-10: a smaller payment is not credited). The maximum excuses nothing: a payment above it is owed whole;
 - confirmed at or below the offer's `deadline_block` (DEP-10: a later payment need not be credited);
-- confirmed at least the governing `service_response_blocks` below the signed height of the update at
-  `proof_sequence`. The difference is signed: a payment that confirmed above that height was not
-  left out by that update, whatever the terms, a member's declared terms of 0 included
-  (`offer_evidence.json`, "terms of none"). The same holds for a migration's confirmation and a
-  custody change's height.
+- confirmed at least `W` below the signed height of the update at `proof_sequence`, where
+  `W = max(service_response_blocks, D + 6)`. The first is the ledger's governing terms; `D` is the
+  depth a credit waits for (DEP-10 §Depth), read from the human-readable part of `funding_address`: 6 for
+  `bc`, 3 for `tb`, 1 for `bcrt`; and 6 is how far a cosigner's tip may be from the operator's (DEP-02).
+  Both are counted from the payment's confirming block, so the wait comes out of the operator's terms and
+  not on top of them; only terms shorter than the wait are read as the wait. The difference is signed: a
+  payment that confirmed above that height was not left out by that update, whatever the terms, a
+  member's declared terms of 0 included (`offer_evidence.json`, "terms of none"). The same holds for a
+  migration's confirmation and a custody change's height, which are judged by the terms alone (DEP-20
+  §8.3 says what a receiver with short terms does).
 
 `txid` in the evidence is in internal byte order. The payment is credited, and the proof rejected, if an
 `OnchainCredit` at or before `proof_sequence`, alone or in a `Batch`, names its `txid` and `vout`. A
@@ -277,8 +287,8 @@ migration).
 
 *No verdict.* A verifier whose chain does not answer (its node is down, the block is pruned), or that has
 no chain, MUST NOT treat the proof as valid or as invalid. Nor may it when the named block is not on its
-best chain while its tip is below `L`, the signed height of the proof's update less the governing
-`service_response_blocks`: a payment must confirm at or below `L` to convict, so the block may yet
+best chain while its tip is below `L`, the signed height of the proof's update less `W` (for migration
+evidence, less the governing `service_response_blocks`): a payment must confirm at or below `L` to convict, so the block may yet
 arrive. At a tip of `L` or above, an unknown block makes the proof invalid: naming a block that never was
 must not leave a verdict open. A block that holds no such transaction or output makes it invalid.
 
@@ -384,13 +394,36 @@ or arms on one, a node MUST have re-read every place this section says answers g
 reads: the spent ledger's updates and the Challenge Answer events published to it; and its own
 store) and found no answer. A node that cannot read them (no relay answers it, or none holds the
 spent ledger) reaches no verdict: it publishes nothing, keeps the challenge owed and judges it again
-later, as a judge that cannot read the relay does for any spend. A verifier receiving a lapsed proof
+later, as a judge that cannot read the relay does for any spend. Nor does it lapse while the judge
+has no verdict on whether the spend is the confiscation: a ground it cannot judge decides it (DEP-03
+§Grounded arms), or its chain did not answer for a pledge or an output the rebuild reads. Where a judge
+needs time to try what grounds it cannot judge may come to, it MUST answer on what was published when it
+was first asked, and what is published since MAY only excuse the spend: otherwise each new entry would
+put the verdict off. An unanswered
+question is never "no such output", and is asked again. A verifier receiving a lapsed proof
 does the same before accepting it. This holds under every ruleset (DEP-18): it only narrows what
 convicts. (Regtest `confiscation-answer`, 2026-11-04: a judge that followed the base ledger but read
 nothing of it on the relay challenged a confiscation, could not rebuild it from the answer, which
 carries only the dispute's updates, without the base chain, and proved an honest lottery participant
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
+
+**A chain view that is not today's.** A chain backend that is syncing, or stuck, answers every question
+without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
+arming, confiscating and signing a confiscation while its backend reports headers more than one block
+past its blocks, reports its first sync, has not answered for 2 minutes, or has a newest block more
+than 3 hours old, or 2 hours ahead, by the node's clock. While it lacks blocks it has headers of, or does
+not answer, the node MUST also refuse to cosign; in the other cases the height rule of DEP-02 suffices.
+(On regtest, where blocks come when
+someone makes them, the first sync and the age of a block say nothing.) What it would have judged has no
+verdict, and is judged once the view is in order. A node SHOULD tell its operator at once, and SHOULD
+list what has no verdict, since when and why.
+
+**A block that cannot be read.** A watch that scans blocks for spends of vaults MUST NOT pass a block its
+backend did not give, and MUST judge the spends it found in the blocks after it. A pruned backend never
+gives an old one: past 288 blocks below the tip the watch goes on, and SHOULD tell its operator which
+block it has not seen. When the backend does not give the tip's block either, it waits at any depth.
+(2026-12-16.)
 
 What an answer is not. A child of `H` that is not a rotation naming the spend proves nothing about
 the spend's signers: it is exactly what an honest confiscation looks like (the operator's own next
@@ -413,7 +446,7 @@ The 32-byte `proof_hash` is embedded into a ledger chain as wallet-controlled da
 
 Embedding is for evidence that is not itself cryptographic proof of non-conformity, and whose proof depends on when something was known: an uncredited lightning payment (type 2), whose preimage says nothing on its own about when the payment settled, and censorship (DEP-11, DEP-12). A proof whose evidence already is cryptographic proof of non-conformity needs no embedding and no causal chain, and verifiers MUST NOT require one: an uncredited on-chain payment (type 1), a stale or non-conforming co-signature (type 3), a dereliction (type 4, which carries its disclosed original proof and the member's own later signed update), a non-conforming update (type 5), a winner collateral deviation (type 6), an equivocation (two signed updates at one sequence), an unauthorised vault spend (list item 7, wire type 10), an unhonoured obligation (type 11), and an expired quorum (block-anchored). Its evidence verifies on its own, and a quorum member reporting its own operator after the fraud could not embed it anyway: the accused chain now contains the fraud, honest members never co-sign past it, so no causal link to the accused ledger can form.
 
-An uncredited on-chain payment dates itself: the payment's confirming block is on the chain, and the proof update is signed by the accused and dated by its own signed `block_height` at least the ledger's `service_response_blocks` later, with no credit of the payment at or before it. That is the ordering an embedding would give. (Before 2026-11-04 the reference required an embedding for it and cl-deposits did not, so cl members entered disputes on offer proofs that Rust members refused; the rule below closes that.) Migration evidence (DEP-20 §8.3) is self-evident for the same reason.
+An uncredited on-chain payment dates itself: the payment's confirming block is on the chain, and the proof update is signed by the accused and dated by its own signed `block_height` at least the ledger's `service_response_blocks` later (§The payment), with no credit of the payment at or before it. That is the ordering an embedding would give. (Before 2026-11-04 the reference required an embedding for it and cl-deposits did not, so cl members entered disputes on offer proofs that Rust members refused; the rule below closes that.) Migration evidence (DEP-20 §8.3) is self-evident for the same reason.
 
 **Entering a dispute.** A member MAY enter a dispute, and arm it, on a proof it holds whose evidence verifies (§Verification, which includes the embedding and causal chain only for a type that needs them), after verifying it as §Verify before publishing requires. It MUST NOT refuse one for a missing or placeholder embedding when the type needs none, and a publisher SHOULD omit the embedding of such a proof. Under `grounded-arms-v7` the `DisputeEnter` carries the proof (DEP-02 TLV 345, DEP-03 §Grounded arms), so the grounds it was entered on are judged by the same evidence. Entering is a member's action, never the operator's (§Enter, "The accused never disputes itself"), not a verdict on anyone: this rule holds under every ruleset (DEP-18 §intrinsic changes of october 2026). *Where it forks.* A proof of a faulty update on the disputed ledger forks from the update before the fault: `last_valid_sequence` is the fault's sequence minus one. An equivocation is a fault of the version its quorum did not cosign (2026-12-16): a member whose own chain has the sequence signed twice, and every update through its tip cosigned at the threshold, forks from its tip, so the operator takes no deposit out of the ledger by signing a second version of an old update. Only a member that holds no such chain forks before the sequence signed twice. A proof of an omission (an uncredited on-chain or lightning payment, an unhonoured obligation, a dereliction) or of a lapse (an expired quorum) forks from the disputant's tip: the update it cites as evidence is valid, stays in the disputed history, and the proof must verify from the fork itself (the payment is then recorded as owed, §Confiscation obligations). Which of a dispute's entries gives its fork point: DEP-03 §"Where a dispute starts". (Regtest, 2026-11-04: the reference forked offer-proof disputes before the evidence update, so its own fork could not verify the proof and the payment it disputed over was never recorded as owed.) Vector: `dispute_entry.txt`.
 
@@ -602,7 +635,7 @@ Each step is decided from the ledger and the chain alone, and taken again until 
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
 
-*What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less what the ledger *owes*, and no less than the floor the staged members ask (DEP-05); the rest is reserves. What it owes is its obligations and the residue it must credit (§Confiscation obligations). Beside that the reserves SHOULD leave free, where V has room, the slack an operator keeps for payments it has no room for (DEP-10 §Obligation Limits; 1000 msat), so that those credits are never taken from the residue's room, and what else the winner means to credit. A vault that cannot hold both what is owed and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own, for the residue as for the obligations: what it owes is never less for what the claim holds. (The confiscation sized the lottery output for both, DEP-03, and the claim adds the winner's collateral, so only the fees and the floor can be short.) the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
+*What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less what the ledger *owes*, and no less than the floor the staged members ask (DEP-05); the rest is reserves. What it owes is its obligations and the residue it must credit (§Confiscation obligations). Beside that the reserves SHOULD leave free, where V has room, the slack an operator keeps for payments it has no room for (DEP-10 §Obligation Limits, "Slack"; 1,000,000 msat unless it is set otherwise), so that those credits are never taken from the residue's room, and what else the winner means to credit. A vault that cannot hold both what is owed and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. The slack is wanted and not owed: a winner without a coin to pay for it sizes the vault without it. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own, for the residue as for the obligations: what it owes is never less for what the claim holds. (The confiscation sized the lottery output for both, DEP-03, and the claim adds the winner's collateral, so only the fees and the floor can be short.) the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
 
 A payment on record that the winner's chain view cannot judge yet is waited for, while the first half of `service_response_blocks` from the acquire has not passed; then the winner goes on without it, and credits it later if its reserves have room. A record nobody can read stops no rotation. Vector: `winner_residue.json` (`amounts`; `slack`).
 
@@ -724,6 +757,11 @@ stays on the fork. Literal means confirmed, as for every spend a member judges: 
 mempool can still be replaced. (Signet soak, 2026-11-07: cld7's fork of
 751e6951 carried a `DisputeAcquire` for a claim that never reached the chain, and its fellows read
 it as the dispute's end.)
+
+Whoever builds, signs or judges a confiscation reads the ledger with custody settled by this rule first (2026-12-17). An
+acquire that does not bind, its author's `QuorumBegin` past it and the disputes forking off them are no part of that
+reading: otherwise one member of the quorum could sign an acquire of a claim that never existed and no other member would
+find an arm to confiscate by.
 
 **Nobody revealed** (R empty at the deadline): no claim leaf is satisfiable. The recovery quorum
 spends the lottery output through the CSV-144 recovery leaf (or a later tier if fewer sign) into
