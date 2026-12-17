@@ -371,7 +371,9 @@ operator MAY re-offer. No party is obliged to take a bucket.
   confiscation swept the output, any whose two updates are not on the source ledger's own chain (DEP-06,
   *The source's chain*): else the operator credits deposits that nobody paid for, or ends its accept with
   nothing credited while the migration is on its way. What the member cannot read yet it does not sign
-  yet. One that the new operator signed before its first `QuorumBegin`, with no quorum to ask, stands
+  yet. It reads on when its time to answer is up, and answers from that reading when it is asked again: to
+  read a long ledger takes longer than a cosign request has, and a member that began anew each time
+  would never sign, and its receiver stand convicted of an uncredited migration. One that the new operator signed before its first `QuorumBegin`, with no quorum to ask, stands
   only if it shows such a migration.
 - *The source is named (2026-12-16).* A receiver MUST NOT append a `DormancyAccept` without
   `source_ledger_id`, and its members MUST refuse to cosign one. A source MUST NOT append a
