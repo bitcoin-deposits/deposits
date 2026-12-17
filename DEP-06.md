@@ -141,10 +141,14 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
   answer to the challenge (§Spend challenge), found anywhere and at any time, rejects the proof.
   A verifier that finds none accepts it only if it could read every place answers go
   (§Spend challenge, "A lapse is judged where answers are read"); otherwise it reaches no verdict.
+  Nor does it while whether the spend is the confiscation turns on a ground it cannot judge yet
+  (DEP-03 §Grounded arms).
   An answer is positive evidence, so whoever holds one can always rebut; the window only bounds how
   long silence is tolerated.
 
-Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
+A verifier that does not hold the spent ledger from its `LedgerOpen` to the `QuorumBegin` the proof names reaches no verdict (§Judging a proof), wherever it judges the proof: as a received one, or as the ground of a `DisputeEnter`.
+
+Vectors: `vault_spend_anchor.txt` (both forms, answers and decoys), `spent_ledger_held.txt` (the spent ledger held to each length), `authorised_confiscation.txt`. A watcher keeps the previous vault watched too until a rung of its rotation confirms, and treats each theft as owed until its proofs are published to every ledger its signers operate: a relay error, a restart or a later advertisement must not silence it. The proof is self-evident and needs no embedding.
 
 ### What a signature covers
 

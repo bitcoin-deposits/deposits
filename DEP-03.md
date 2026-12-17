@@ -617,7 +617,18 @@ as if never made: it neither moves E nor becomes a participant. A `DisputeEnter`
 The grounds travel on the fork itself, so the cut needs no lookup by hash. A member that cannot
 judge a proven ground yet (evidence on another ledger it has not fetched) reaches no cut: it
 neither proposes nor cosigns, and a judge of a confiscation reaches no verdict (DEP-06), until it
-can. It never treats an unjudged ground as grounded or as ungrounded. A `DisputeEnter` without grounds also plays no part in the confiscation's shape (DEP-06 §Respectful vs punitive): the shape is respectful iff every grounded `DisputeEnter` is for a lapsed quorum, so an accusation without grounds cannot turn a respectful confiscation punitive. Vector: `grounded_arms.txt`.
+can. It never treats an unjudged ground as grounded or as ungrounded. What a ground rests on is judged
+as for a received proof: history that is not held, or held short of what the proof needs, is no
+verdict, never an invalid proof (DEP-06 §Judging a proof).
+
+*What an unjudged ground can hide.* A judge of a spend reaches no verdict only where the unjudged
+grounds decide it: it supposes each of them grounded, and ungrounded, and where the rules build the
+spend under none of those suppositions, the spend is no confiscation and is proven as any other. So a
+signer cannot hide a theft behind an entry whose evidence it keeps back; what stays undecided, until
+the evidence is found, is a spend that is the confiscation under one of them. A judge need not try
+more than 8 such entries, and reaches no verdict on a dispute with more.
+
+A `DisputeEnter` without grounds also plays no part in the confiscation's shape (DEP-06 §Respectful vs punitive): the shape is respectful iff every grounded `DisputeEnter` is for a lapsed quorum, so an accusation without grounds cannot turn a respectful confiscation punitive. Vector: `grounded_arms.txt`.
 
 **The accused never win (every ruleset).** A key the dispute's own grounds convict is not a
 participant. The operator was always excluded ("it cannot dispute its own ledger"), and a member
