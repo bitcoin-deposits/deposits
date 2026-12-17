@@ -632,6 +632,18 @@ the highest such entry it holds, its own copy of the chain included. Neither may
 sign from a fork point below an update that moves value, that its quorum stands behind, and that one
 of those who named the fork point cosigned itself: it promised that deposit, and enters above it.
 
+*Nothing dated above the tip (2026-12-17).* A judge counts no `DisputeEnter` and no `DisputeArmed`
+dated above the block the spend confirmed in (§When the set is final). Until there is a spend, a
+builder and a voter MUST read the dispute as of their own tip: nothing dated above it counts yet, and
+it counts once the chain is there. One member whose arm was dated ahead of the chain was otherwise in
+a lottery that no judge could rebuild, and the honest signers were convicted at the lapse. A voter
+whose tip is a block or two behind the builder's refuses for now, and is asked again. The block a
+spend confirms in lies above the tip it was built at, and an entry dated between the two does count
+for a judge. So nobody builds or signs while a `DisputeEnter` dated at most 6 blocks above its tip
+would change the fork point, the shape or the accused. The wait ends: once the chain reaches that
+entry both readings have it, and an entry that adds nothing is not waited for. What stays possible is
+a reorganisation deep enough to confirm the spend below the height of an arm it counted.
+
 *Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
 `dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
 from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
@@ -737,8 +749,10 @@ cld26 cosigned an invalid credit, was proven for it, armed the dispute and won c
 
 **Eligibility snapshot.** For each armer take its latest `DisputeArmed` (highest sequence on its
 fork; a re-arm replaces the declaration). Let `E` be the highest signed-header `block_height` among
-those updates. Under v2 signing the header's `block_hash` binds that height to a real block, so an
-armer cannot place E in the future; backdating its own arm lowers E only if it is the latest armer,
+those updates. An armer chooses the height of its own arm, and
+nobody checks it against the chain when it signs; so a builder and a voter count no arm dated above
+their own tip (§"Nothing dated above the tip"), and E is never in the future of a confiscation they
+build. Backdating its own arm lowers E only if it is the latest armer,
 and an honest armer's pledge, confirmed before it arms, is still created at or below E.
 An armer is a **participant** iff all of:
 
