@@ -9,9 +9,9 @@ All times are measured in block height against the base layer.
 ## Operator Obligations
 
 ### On-chain Offer Credit
-When an operator creates a cosigned funding offer (see DEP-10), they commit to credit the deposit. The offer includes a `deadline_block`. The operator must append an `OnchainCredit` before signing any update with a `block_height` exceeding `deadline_block`.
+When an operator signs a funding offer and a member cosigns it (see DEP-10), they commit to credit the deposit. The offer includes a `deadline_block`. The operator must append an `OnchainCredit` before signing any update with a `block_height` exceeding `deadline_block`.
 
-Signing an update past the deadline without crediting is provable fraud: the cosigned offer + the signed update with a later block_height constitute a complete fraud proof (see DEP-06).
+Signing an update past the deadline without crediting is provable fraud: the signed and cosigned offer + the signed update with a later block_height constitute a complete fraud proof (see DEP-06).
 
 ### Lightning Invoice Credit
 When an operator creates a cosigned invoice (see DEP-10), they commit to credit the deposit upon payment. If the payer provides the preimage to the wallet, and the operator has not credited the deposit, the wallet can construct a fraud proof.
