@@ -128,7 +128,9 @@ one transaction; cl-deposits kept offers in memory, so after a restart a complet
 offer, and watched no address. In each case an honest operator left a real payment uncredited and the
 proof of it was true.)
 
-The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06).
+The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06). It keeps every offer it was given, not the last alone: a payment to an earlier one is owed the same.
+
+**The depositor's proof.** The wallet makes the type 1 proof of DEP-06 from the offer as it was answered, the payment (the transaction, output, amount and confirming block, from an explorer or the user) and the operator's newest update on the ledger's verified chain, whose sequence is `proof_sequence`. It SHOULD judge the proof first by the rules a member does, and send none that would count for nothing: while the operator's newest update is dated before the credit is due it says from which block to try again, and for an offer its operator did not sign, or no member cosigned, it says that there is nothing to prove the payment with. It publishes the proof as a Kind 9101 broadcast under the ledger's tag, with no embedding, to every relay it uses, and says it is sent only once a relay has taken it. Every member reads it there, so it is sent to no member by name. (Found 2026-12-17: no wallet made this proof, and the one that claimed to have sent one broadcast what no node could read.) Vector: `wallet_proof.json`.
 
 **Whom an offer may name.** An offer is a debt once a payment to it confirms, and its first credit needs the
 deposit. So an operator MUST NOT sign an offer, nor an invoice, for a deposit that is not open and whose

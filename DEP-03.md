@@ -47,6 +47,13 @@ Routine rotation flows through Tier 0 and so has no timelock — the
 quorum-majority cosigns each rotation TX while the current quorum is
 still active.
 
+*As built (found 2026-12-17, open):* every ruleset up to `yield-evidence-v9` puts the operator's key in
+the leaves of Tiers 0–2 among the `n` voters, in both implementations. So its signature counts there: at
+Tier 0 as one of the majority, and alone wherever one signature is enough (`+ 720` with up to three
+members, `+ 4032` with more). A spend it makes without the cosignatures its `QuorumBegin` needs is a
+provable fault (DEP-06 proof 10), but the script allows it. The paragraph above and the table describe the
+intent; changing the scripts needs a ruleset (DEP-18).
+
 This on-chain tier schedule is mirrored off-chain by the cosignature
 threshold for *establishment operations* (`QuorumAddMember`,
 `QuorumRemoveMember`, `QuorumBegin`) — see DEP-05 §Lifecycle for the
@@ -647,9 +654,19 @@ A member that has an entry dated at or below the tip has had its wait; a strange
 that adds nothing, are not waited for. Vector: `entry_ahead.json`. What stays possible is
 a reorganisation deep enough to confirm the spend below the height of an arm it counted.
 
+*Everything a member signed is read (2026-12-17).* A judge reads every authentic update of the dispute,
+whatever a replica would make of it: also a `DisputeEnter` dated below the update it follows, which is
+non-conforming (DEP-02) and which a replica may refuse. A builder and a voter MUST read the same: what
+their replica refused, and what a member signed on an earlier fork of its own. Otherwise one such entry
+has two implementations start the dispute at different updates, and neither signs what the other
+proposes. It counts for the fork point as any entry does; whether its arm is in the lottery is a matter
+of its ground (§Grounded arms). Vectors: `confiscation_backdated_entry.json` and
+`confiscation_backdated_entry_cl.json`.
+
 *Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
 `dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
-from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
+from any entry's date, since an entry's signer chooses its date; and from when it saw it, not from when
+it is first asked to sign, which is after the arm window has closed. Otherwise an operator could keep a
 finished update back until the arm window had closed, have one member enter there, and that member
 would win alone by the others' signatures. A voter waits at most twice in one dispute, and keeps
 what it has waited for across a restart. Twice is enough: every update the operator can hold back
@@ -983,6 +1000,26 @@ does the same from its own first broadcast (policy, not consensus: no chain fact
 confiscation became possible, since the arm window, the cut and the tier can each be long past when
 the proposal is made). A proposer that disappears is replaced by any recovery voter proposing again:
 it rebuilds the same ladder.
+
+**When one signature is enough (policy; a race, not a defence).** From `quorum_expiry + 720` one
+signature opens the vault of a quorum of up to three members, and from `+ 4032` any vault. A member may
+then confiscate alone and leave out those that armed: omission is policy, not a fault (§Arm manifests,
+4), so no judge faults it. Members that armed cannot always act sooner. In a quorum of three the
+majority is three of four voters, and one silent member withholds it. So at that tier:
+
+- A member that armed builds and signs its confiscation there, over every arm it counts, up to 6 blocks
+  before the tier opens, and broadcasts it with the block that opens it.
+- It starts at the highest rung whose extra fee over rung 0 is at most a twentieth of what rung 0 pays
+  out, since whoever sends a higher rung replaces a lower one. Vector: `confiscation_first_rung.json`.
+  The extra comes from the output that pays for rungs (above): the operator's change, or the lottery in
+  the punitive shape. Never the depositors.
+- It does not replace another kind of spend of the vault, the operator's late rotation first of all. A
+  spend it cannot read counts as one.
+
+This takes from the silent member the certainty of winning, not the chance. Two highest rungs pay the
+same fee, so the one a miner saw first stands; a lone participant can raise its own with a child
+transaction, as its lottery output is its to spend at once; and a vault too small for the highest rung
+under the twentieth can be outbid.
 
 Vector: `confiscation_ladder.json` (every rung of punitive, respectful and obligations
 confiscations, ladders cut short by the collateral and by the change floor, a respectful shape
