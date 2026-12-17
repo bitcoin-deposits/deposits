@@ -269,6 +269,40 @@ A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operat
 
 A wallet that cannot build the chain does not know the operator. It MAY still ask what changes nothing (a balance, a quote) of whoever the newest advertisement names, and MUST show the answer as unverified; it MUST NOT send a request that moves value.
 
+### Reading a long ledger (PROPOSED)
+
+*Proposed, awaiting a ruling. Until then a wallet reads the whole chain (§Wallet trust path).*
+
+To name a ledger's operator a wallet verifies its chain from the `LedgerOpen`. That grows with every payment the ledger ever made: on a ledger of 795,000 updates it took ten to fifteen minutes and gigabytes of memory, where the updates that decide whose the ledger is were 107. A wallet MAY instead read only those.
+
+**What it reads**, by the tags of kind 9100 (`d` the ledger, `t` the operation, `n` the sequence):
+
+1. The custody updates: `t` in 1, 12, 43, 44, 45, 46, 54, 55, 56, 57, 60, 106, page by page to the end. An update by a key that no update read so far seated (in a `QuorumAddMember` or `QuorumBegin`), and that is not the ledger's opener, is dropped before its signatures are checked.
+2. The newest 100 updates of its opener and of each author of a `DisputeAcquire`, asked for by the nostr keys that sent that author's custody updates, each key apart. An update need not be sent by its author's own key.
+3. The update a dispute stands on, by its sequence, where it is none of these.
+
+Relays cap an answer. When one second holds more than a relay hands out, which anyone can bring about, the wallet asks again for what the keys already known to send this ledger's updates sent, and gives up if that is cut short too. What several relays return is taken together: a relay can add to a reading or leave something out of it, and only together can they hide an update.
+
+**What it makes of them.** From the `LedgerOpen` that derives the ledger's id, it folds the custody updates in order on a state without balances. Each must be authentic, by whoever may write it there, and cosigned at its tier by the quorum in force before it, exactly as on the whole chain. Two at neighbouring sequences must link by `previous_hash`. So must everything written without cosigners: a dispute fork, and a custodian's updates up to its first `QuorumBegin`. A dispute counts when it reaches a `DisputeAcquire` and stands on an update of the operator's that the quorum cosigned. Where several do, they rank as on the whole chain: the one with an acquire, then the one that reaches higher.
+
+There is **no reading**, and the ledger is unverified, when:
+
+- two different custody updates at one sequence are both cosigned;
+- the newest of its operator's updates is signed by a key the quorum read does not seat, or by a majority of that quorum after its term;
+- a member that is not the operator read began a quorum on this ledger, and its acquire or what its dispute stands on is not shown;
+- the relays did not finish answering.
+
+**A transfer** is read by its id: the `TransferLock` (`t` 70, the wallet's deposit in tag `i`) and any `TransferComplete` or `TransferFail` (71, 72) since it, each by the operator and cosigned by the quorum in force at its sequence. A lock with no settlement shown is pending. A wallet that cannot read all of the settlements since the lock MUST NOT call it pending, and "no such lock shown" is not "never made".
+
+**What this does not prove**, and the whole chain does:
+
+- That the payments are good. A `TransferLock` whose source had no funds, or whose depositor never signed, breaks a rule, and a reader of the whole chain takes it for absent. Here it counts if a majority of the quorum cosigned it. That majority can as well cosign a false balance or confiscate the vault, and what it signed is evidence against each of them (DEP-06).
+- That no custody update is missing between two that are not neighbours. The later one's cosigners vouch for it. One that nobody shows is noticed by the rules above when the ledger went on after it, and not otherwise. A renewal that keeps the same members is noticed once they sign past the term they had.
+
+Neither reading helps against a relay that hides everything since some moment: it shows the ledger as it was then. A wallet asks more than one relay.
+
+A wallet MUST offer the whole-chain reading as well, and SHOULD keep what it came to, so that the next reading judges only what is new. It MUST say which of the two it showed. Vector: `vectors/custody_read.json`.
+
 ### Why this isn't NIP-26 / DEP-04 subkey attestation
 
 NIP-26 delegated event signing and the existing DEP-04 subkey-attestation pattern (Kind 10301) are *wallet-side* mechanisms — a user delegates from a long-lived account key to ephemeral subkeys. The operator → delegate split here is *operator-side* and uses the advertisement itself as the delegation document: the operator's signature on the advertisement carries the delegate pubkey in the content, so the trust path is "wallet trusts operator → operator endorses delegate." A separate Kind 10301 attestation event would be redundant.
