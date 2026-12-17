@@ -310,7 +310,8 @@ operator MAY re-offer. No party is obliged to take a bucket.
   `manifest_hash`, `accepted_total_msats`, `exit_address` (the scriptPubKey the migration output
   pays: the receiver's current vault script, so the coins sit under its quorum's tiers until
   spliced and a confiscation sweeps them), `expires_at_height`, `source_ledger_id` (354, so its
-  members can find the source's notice for a dispute's `ObligationRecord`), and
+  members can find the source's notice for a dispute's `ObligationRecord`, and so that nobody else's
+  ledger can stand for the source in a proof), and
   optionally `deposit_id`, its own deposit credited the premium. Its cosigners, given the manifest
   in the cosign request, MUST check its hash; that obligations + the totals of its unexpired
   uncredited accepts + `accepted_total_msats` ≤ reserves; that its quorum's fee floors (DEP-05)
@@ -372,6 +373,11 @@ operator MAY re-offer. No party is obliged to take a bucket.
   nothing credited while the migration is on its way. What the member cannot read yet it does not sign
   yet. One that the new operator signed before its first `QuorumBegin`, with no quorum to ask, stands
   only if it shows such a migration.
+- *The source is named (2026-12-16).* A receiver MUST NOT append a `DormancyAccept` without
+  `source_ledger_id`, and its members MUST refuse to cosign one. A source MUST NOT append a
+  `DormancyNotice` over an accept that does not name the source's own ledger, and its members MUST
+  refuse to cosign one. Such an accept is evidence against nobody (DEP-06). The fold does not ask: a ledger that recorded
+  one still replays.
 - *Depth.* The receiver appends the `MigrationCredit`, and its members cosign it, once the migration
   output has the confirmations DEP-10 §Depth asks. The wait comes out of the terms *Proof* counts, so a
   receiver MUST NOT make, and its members MUST NOT cosign, a `DormancyAccept` under

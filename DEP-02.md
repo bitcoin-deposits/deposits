@@ -310,7 +310,7 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 348 | source_qb_update | variable | MigrationCredit (DEP-20 §8.3), ObligationRecord (DEP-06) |
 | 350 | confiscation_tx | variable | MigrationCredit (for an accept made before a custody change: the confiscation, DEP-06) |
 | 352 | confiscation_txid | 32 | DisputeAcquire (optional; the confiscation the custody change follows) |
-| 354 | source_ledger_id | 32 | DormancyAccept (optional; the source ledger, so members can find its notice) |
+| 354 | source_ledger_id | 32 | DormancyAccept (optional in the encoding, required of a new one since 2026-12-16: DEP-20 §8.3; the source ledger, so members can find its notice) |
 | 356 | uncredited_proof | variable | ObligationRecord (DEP-06; the UncreditedOnchainPayment proof JSON, payment form) |
 | 358 | rotation_rungs | variable | QuorumBegin (DEP-03 §Fee ladder; repeated txid(32), rung 0 first, internal byte order) |
 | 375 | max_op_expiry_blocks | 4 | QuorumBegin (odd, optional; DEP-05 §Operation expiry window: the most blocks past an update's `block_height` its depositor-signed operation's `expiry` may reach and still oblige a member to cosign. Absent: no window) |

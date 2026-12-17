@@ -107,14 +107,15 @@ deadline is **never carried**: it is the receiver's governing `service_response_
 accept — the largest value declared (`QuorumAddMember`) by a member of the `QuorumBegin` governing
 the accept's sequence, 72 if none — read from the receiver's history; a verifier ignores any
 deadline a proof carries. A verifier requires: both source updates the same operator's on one
-ledger, the notice first; the accept the accused's on `ledger_id` and in its history; the
+ledger, the notice first; the accept the accused's on `ledger_id`, in its history, and naming its
+source (`source_ledger_id`, 354): one that names none is evidence against nobody (2026-12-16); the
 `QuorumBegin`'s `migration_receiver` the accused; that the two show a migration that paid that accept
 (§The migration), confirmed in the named block; that both are on the source ledger's own chain (§The
 migration, *The source's chain*); `proof_update` signed by the accused on `ledger_id`,
 present in its history, its signed `block_height` at least the deadline after the confirming
-block's height; and no `MigrationCredit` (DEP-20 §8.3) at or before
-`proof_update`'s sequence whose source `QuorumBegin` names the same rotation
-(`new_outpoint_txid`) and `migration_vout`. It needs no embedding. Its JSON MAY carry `source_chain`, an
+block's height; and no `MigrationCredit` (DEP-20 §8.3) anywhere in
+the receiver's history whose source `QuorumBegin` names the same rotation
+(`new_outpoint_txid`) and `migration_vout` (§The migration, *A late credit*). It needs no embedding. Its JSON MAY carry `source_chain`, an
 array of the source ledger's updates (hex of their TLV encodings, at most 10,000), for a verifier that
 does not hold that ledger; it is no part of `evidence_bytes`. Whoever produces the proof SHOULD attach it
 where the event stays within what relays take, and otherwise see that the source's updates are on a relay
@@ -387,8 +388,22 @@ like any others, from the `LedgerOpen` the id derives from, every cosignature ch
 operator and its quorum together can make one that passes, and what it shows still has to have been
 paid, to the receiver's vault, by a transaction that moved that quorum's own vault.
 
+*A late credit answers (2026-12-16).* A receiver credits a migration from the source's `QuorumBegin`,
+so a source that pays one and keeps that update to itself until the deadline has passed leaves its
+receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
+could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
+before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
+proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+SHOULD publish the source updates it carries and credit the migration.
+
+Two readings do not wait. The grounds of a `DisputeEnter` (DEP-03 §Grounded arms) are judged on the chain
+it forked from: a `MigrationCredit` above its `last_valid_sequence` answers nothing, so what is signed after
+an entry cannot undo it. And a member's dereliction (DEP-19 §6) on such a proof is measured from `w`
+blocks later than on any other.
+
 Vectors: `migration_evidence.json` (the rule: each case's accept, pair and chain answers, the verdict and
-why), `stranger_custody.json` (a source's chain among a stranger's updates).
+why), `stranger_custody.json` (a source's chain among a stranger's updates),
+`offer_evidence.json` (the proof, a migration credited later among its cases), `migration_dereliction.json`.
 
 ### Spend challenge
 
@@ -700,7 +715,7 @@ Each step is decided from the ledger and the chain alone, and taken again until 
 - Former members first, those of the quorum the dispute ended. Three or more that consent seat a quorum by themselves, of the largest valid size. They are asked before any outsider, and no outsider is asked while one of them may still answer, so that a quick stranger does not take a former member's seat. The winner need not wait for the others once those that consented fill the largest valid quorum the former members could seat.
 - With one or two, outsiders fill exactly the seats missing to the smallest valid quorum (3), never more.
 - Outsiders alone MUST NOT reach the new vault's tier-0 threshold. With no former member consenting they would, so the winner seats nobody, logs why and tries again.
-- An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. The default is a third of the claim output.
+- An outsider MUST have `min_member_collateral` (DEP-05) at stake on ledgers of its own. The winner verifies it on the chain: for the newest `QuorumBegin` of each, the vault script rebuilt under the outsider's key is paid by a confirmed, unspent output, and what that output holds beyond the declared reserves, at most the declared collateral, counts. That `QuorumBegin` MUST be on the ledger's chain, verified from its `LedgerOpen`: the operator's signature alone proves nothing of what the vault owes, since it can copy a vault's `QuorumBegin` into ledgers that do not exist and call its depositors' reserves its own. An output counts once, however many ledgers name it, at the least any of them shows (2026-12-17). The default is a third of the claim output.
 - The order in which outsiders are asked MUST be unpredictable to them (drawn at random by the winner), never the order of their keys, their advertisements or anything else they choose. Within that, the winner SHOULD ask operators of ledgers it already holds before those it knows from an advertisement alone, each group in random order: which ledgers it holds is its own choice, and a relay may carry any number of advertisements from operators long gone.
 
 (What remains: from 720 blocks past the new `quorum_expiry` a later tier of a quorum of three takes one signature (DEP-03), an outsider's as well as another's, so such a quorum should be rotated, and widened, in good time. And an outsider's collateral may sit in a vault its own friends control; the rule makes a seat cost capital, not honesty.)
