@@ -532,7 +532,17 @@ governing `QuorumBegin`, and everything read of the operator's chain past it, is
    `QuorumBegin` before it by hash links, or where a link is not held, of the latest below it that is on
    the chain.
 2. A later `QuorumBegin` beside which more members of the quorum in force entered than on it is not on
-   the disputed chain, whoever cosigned it.
+   the disputed chain, whoever cosigned it. **Only an entry that chains to the update it names says which
+   branch its signer stands on**: its `previous_hash` is an update of the operator's at exactly its
+   `last_valid_sequence`. It stands on the `QuorumBegin` when its hash links pass it, and beside it when
+   they pass another update at that sequence that the quorum in force cosigned as 1. asks. Any other entry
+   is neither on it nor beside it: one appended to its signer's own fork (how both implementations entered
+   again until 2026-12-16), one whose update is not held, one on an update that is the signer's own, that
+   the operator did not sign, or that the quorum did not cosign. Each member counts once on each side, by
+   its x-only key. (Read as beside, an entry of a member whose node was behind dropped the very
+   `QuorumBegin` it named wherever no more had entered on it; and the accused could drop one itself, with
+   an update nobody cosigned and more members than had entered. Vector `entry_chains.txt`. Such an entry
+   is still its signer's counted entry: vector `confiscation_appended_entry.txt`, regtest ledger b19e890e.)
 3. An update not on the chain, and every `DisputeEnter` and later update chained to one, takes no part:
    it seats nobody, governs nothing and names no fork point.
 4. An operator can sign two whole chains before its first quorum, each with a first `QuorumBegin` that its
@@ -582,6 +592,20 @@ proofs against three honest cosigners.) A judge also excuses a confiscation buil
 before this rule, over every `DisputeEnter` a disputant ever made: that only excuses more, never
 convicts more, so it holds under every ruleset (DEP-18). Vector: `dispute_scope.txt`.
 
+**Only a member's entry counts** (found 2026-12-16; DEP-06 "Only a member enters a dispute"). Anybody can sign
+a `DisputeEnter` and publish it under a ledger's tag. One by a key the `QuorumBegin` governing at the
+dispute's fork point does not seat gives the dispute neither its shape nor an accused. A key is seated as
+that `QuorumBegin` lists it, its parity byte included: the same update under the other parity still verifies,
+and anybody can publish it; such a copy counts for nobody and takes nobody's place. Not seated are a member
+added after that `QuorumBegin`, one it left out, an earlier operator, and the operator it accuses. With no
+`QuorumBegin` at the fork point there is nobody to seat and no vault, and every entry counts. Who may arm
+is not changed here, but an arm on such an entry whose grounds cannot be judged yet is excluded, and stops no
+cut. (One stranger's entry, on a proof about a ledger nobody holds, can never be judged. Published before the
+confiscation it stopped every member that read it from building one; published at any time it left an honest,
+confirmed confiscation without a judge to excuse it, and the lapsed challenge convicted its signers.) A judge
+applies this from `strict-lottery-v8` on; under an earlier ruleset every entry counts, as it did. Vectors
+`confiscation_unjudgeable.txt`, `dispute_entrants.txt`.
+
 *Participation is open, winning is grounded (informative).* Anyone may arm, for any motive: a member may copy another's valid grounds into its own `DisputeEnter` simply because joining looks worthwhile, and motive is never examined. But the winner's fork becomes the ledger's canonical history, so under `grounded-arms-v7` (DEP-18) only an arm whose fork's `DisputeEnter` has grounds counts in the cut (§Grounded arms below). Cosigners therefore never sign a lottery that could make a `DisputeEnter` without grounds canonical. (Signet soak, 2026-11-02: an arm on cld1's fork, whose `DisputeEnter` cited a proof every verifier had rejected, was a participant in F's lottery.)
 
 **Grounded arms (`grounded-arms-v7`).** When the ruleset in force at the dispute's fork point
@@ -603,7 +627,21 @@ as if never made: it neither moves E nor becomes a participant. A `DisputeEnter`
 The grounds travel on the fork itself, so the cut needs no lookup by hash. A member that cannot
 judge a proven ground yet (evidence on another ledger it has not fetched) reaches no cut: it
 neither proposes nor cosigns, and a judge of a confiscation reaches no verdict (DEP-06), until it
-can. It never treats an unjudged ground as grounded or as ungrounded. A `DisputeEnter` without grounds also plays no part in the confiscation's shape (DEP-06 §Respectful vs punitive): the shape is respectful iff every grounded `DisputeEnter` is for a lapsed quorum, so an accusation without grounds cannot turn a respectful confiscation punitive. Vector: `grounded_arms.txt`.
+can. It never treats an unjudged ground as grounded or as ungrounded. What a ground rests on is judged
+as for a received proof: history that is not held, or held short of what the proof needs, is no
+verdict, never an invalid proof (DEP-06 §Judging a proof).
+
+*What an unjudged ground can hide.* A judge of a spend reaches no verdict only where the unjudged
+grounds decide it: it supposes each of them grounded, and ungrounded, and where the rules build the
+spend under none of those suppositions, the spend is no confiscation and is proven as any other. So a
+signer cannot hide a theft behind an entry whose evidence it keeps back; what stays undecided, until
+the evidence is found, is a spend that is the confiscation under one of them. However many entries there
+are, only a few outcomes differ: the shape, and which members of the quorum they accuse, at most
+2 x 2^7 = 256 for the largest quorum (DEP-05 §Quorum size). A judge tries each outcome once, every
+entry that adds nothing to it taken as grounded, and sets no limit on the entries: one would let those
+who can sign enough of them hide a theft for good. Vector: `unjudged_outcomes.txt`.
+
+A `DisputeEnter` without grounds also plays no part in the confiscation's shape (DEP-06 §Respectful vs punitive): the shape is respectful iff every grounded `DisputeEnter` is for a lapsed quorum, so an accusation without grounds cannot turn a respectful confiscation punitive. Vector: `grounded_arms.txt`.
 
 **The accused never win (every ruleset).** A key the dispute's own grounds convict is not a
 participant. The operator was always excluded ("it cannot dispute its own ledger"), and a member
@@ -675,7 +713,7 @@ Concretely, once the confiscation confirms in block C:
 - A member looking for the landed confiscation starts its search at the dispute's first arm, not at
   E. Arms published after C would otherwise lift the search past the confiscation it is looking for.
 - A `DisputeEnter` whose signed header is above C takes no part in the dispute, as an arm above C
-  does not. It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
+  does not. (Vector `confiscation_entered_after.txt`.) It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
   proof convicts are not in `Accused(grounds)`, and the recovery voters do not change), and it admits
   its author to no later re-arm round. Each disputant's part is through its latest `DisputeEnter` at
   or below C whose `last_valid_sequence` is at or above Q, if it has one, and Q itself is read over
