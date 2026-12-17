@@ -747,7 +747,13 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    `confiscation_newcomer.txt`.
 4. *Omission is policy, not a fault.* A manifest that leaves out an armer is still valid. Honest
    signers include every armer they saw by the window's close. Leaving one out is no longer
-   provable. It becomes a choice the recovery threshold makes, as signing any spend is.
+   provable. It becomes a choice the recovery threshold makes, as signing any spend is. **Where the
+   threshold is one, that is one member's choice:** from `quorum_expiry + 720` for a quorum of up to
+   four, and from + 4032 for any, a member may confiscate over its own arm alone and so win. No judge
+   refuses it. It can't leave out a proof (3). Members that dispute a lapsed quorum at once have until
+   then to confiscate by majority with every armer in; a fix needs a new rule (v10).
+   Before a node proposes or signs a confiscation, a re-arm spend or a subset claim, it MUST have read
+   the dispute from its relays, and MUST NOT take a read they did not finish for the whole.
 5. *A judge without a manifest* never proves anything from a failed rebuild. It challenges, and a
    lapse proves the spend, as for any anchored spend (DEP-06 §Spend challenge). A published manifest
    that does not reproduce the spend is no answer.
