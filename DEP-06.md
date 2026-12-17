@@ -399,6 +399,21 @@ carries only the dispute's updates, without the base chain, and proved an honest
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
+**A chain view that is not today's.** A chain backend that is syncing, or stuck, answers every question
+without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
+arming, confiscating and signing a confiscation while its backend reports headers more than one block
+past its blocks, reports its first sync, has not answered for 2 minutes, or has a newest block more
+than 3 hours old; in all but the last it MUST also refuse to cosign. (On regtest, where blocks come when
+someone makes them, the first sync and the age of a block say nothing.) What it would have judged has no
+verdict, and is judged once the view is in order. A node SHOULD tell its operator at once, and SHOULD
+list what has no verdict, since when and why.
+
+**A block that cannot be read.** A watch that scans blocks for spends of vaults MUST NOT pass a block its
+backend did not give, and MUST judge the spends it found in the blocks after it. A pruned backend never
+gives an old one: past 288 blocks below the tip the watch goes on, and SHOULD tell its operator which
+block it has not seen. When the backend does not give the tip's block either, it waits at any depth.
+(2026-12-16.)
+
 What an answer is not. A child of `H` that is not a rotation naming the spend proves nothing about
 the spend's signers: it is exactly what an honest confiscation looks like (the operator's own next
 update, past the fork point), and what an equivocating operator leaves beside a real rotation; such
