@@ -267,6 +267,18 @@ A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operat
 
 **An answer not taken is not a timeout.** When a wallet's wait ends and the only answers it saw were signed by keys it does not take (not the operator's, not a delegate the operator's advertisement names, no valid delegation carried), it MUST say that an answer came and why it did not count, naming the key, and not report a timeout. This tells the user nothing an observer of the relay does not see. Vector: `delegated_response.json`.
 
+**After a custody change** (proposed, decision 22). Whether a `DisputeAcquire` holds is for the bitcoin chain to say (DEP-06 §Phase 4), and one member of the disputed quorum can write a false one alone. So when the chain of step 1 carries a `DisputeAcquire`, the wallet asks an explorer it was configured with:
+
+- It judges each `DisputeAcquire` on that chain as a node does: its claim is in a block, is its author's own, and spends the lottery of the vault named by the last `QuorumBegin` before it that its author did not sign. One that does not bind is left out, and the chain is built again without it.
+- It takes a transaction from the explorer only if it hashes to the id asked for. When a verdict against an acquire rests on something that id does not commit to (whether a transaction is in a block, what its witness is), the ledger is unverified, unless another acquire binds for the same vault: only one can.
+- With no explorer, or while it does not answer, a ledger whose chain carries a `DisputeAcquire` is unverified. A wallet MUST NOT fall back to taking the custodian or the opener on trust.
+
+An explorer that lies can therefore make a wallet refuse a ledger, and cannot return it to a deposed operator. In league with a member of the disputed quorum it can name that member the custodian, by vouching for a confiscation and a claim that never were in a block. A wallet SHOULD ask an explorer its user chose, or the user's own node.
+
+A wallet that does not build the chain at all knows only who opened the ledger. It MUST look for `DisputeAcquire`s (`#d` the ledger's tag, `#t` 55) and the opener's `QuorumBegin`s (`#t` 12) before it sends a request that moves value, and treat the ledger as unverified when an acquire is signed by a key that one of those `QuorumBegin`s seats, or when a relay did not finish answering.
+
+None of this shows a wallet a change that its relays withhold: it SHOULD ask more than one. Vector: `custody_explorer.json`.
+
 A wallet that cannot build the chain does not know the operator. It MAY still ask what changes nothing (a balance, a quote) of whoever the newest advertisement names, and MUST show the answer as unverified; it MUST NOT send a request that moves value.
 
 ### Why this isn't NIP-26 / DEP-04 subkey attestation
