@@ -106,15 +106,18 @@ deadline is **never carried**: it is the receiver's governing `service_response_
 accept — the largest value declared (`QuorumAddMember`) by a member of the `QuorumBegin` governing
 the accept's sequence, 72 if none — read from the receiver's history; a verifier ignores any
 deadline a proof carries. A verifier requires: both source updates the same operator's on one
-ledger, the notice first; the accept the accused's on `ledger_id`, over the notice's
-`manifest_hash`, and unexpired at the `QuorumBegin`'s block height; the `QuorumBegin`'s
-`migration_receiver` the accused and its migrated entries all in the manifest;
-the rotation's migration output paid on the verifier's own chain (§The payment); `proof_update` signed by the accused on `ledger_id`,
+ledger, the notice first; the accept the accused's on `ledger_id` and in its history; the
+`QuorumBegin`'s `migration_receiver` the accused; that the two show a migration that paid that accept
+(§The migration), confirmed in the named block; that both are on the source ledger's own chain (§The
+migration, *The source's chain*); `proof_update` signed by the accused on `ledger_id`,
 present in its history, its signed `block_height` at least the deadline after the confirming
 block's height; and no `MigrationCredit` (DEP-20 §8.3) at or before
 `proof_update`'s sequence whose source `QuorumBegin` names the same rotation
-(`new_outpoint_txid`) and `migration_vout`. It is self-evident and needs no embedding: every element is a signed
-update or a transaction on the verifier's own chain. Any node holding the source ledger may produce it; a
+(`new_outpoint_txid`) and `migration_vout`. It needs no embedding. Its JSON MAY carry `source_chain`, an
+array of the source ledger's updates (hex of their TLV encodings, at most 10,000), for a verifier that
+does not hold that ledger; it is no part of `evidence_bytes`. Whoever produces the proof SHOULD attach it
+where the event stays within what relays take, and otherwise see that the source's updates are on a relay
+the ledger's members read (anyone may publish an update). Any node holding the source ledger may produce it; a
 receiver whose next rotating `QuorumBegin` omits the splice is instead caught by
 `NonConformingUpdate`.
 
@@ -313,10 +316,8 @@ it
 credit's `txid` counts in either byte order: DEP-02's is internal, and deposits-rust recorded the
 displayed one before 2026-12.
 
-A verifier of migration evidence likewise finds output `migration_vout` of the source `QuorumBegin`'s
-`new_outpoint_txid` in the named block, and requires that it pays the accept's `exit_address` exactly
-`floor((sum of the migrated amounts + premium) / 1000)` sats. The source's signature alone does not show
-that its rotation was made.
+A verifier of migration evidence likewise finds the source's rotation in the named block (§The
+migration).
 
 *No verdict.* A verifier whose chain does not answer (its node is down, the block is pruned), or that has
 no chain, MUST NOT treat the proof as valid or as invalid. Nor may it when the named block is not on its
@@ -336,6 +337,45 @@ Without a verdict:
   transaction built without the debt would not be the one others build.
 
 Vector: `offer_evidence.json` (a history, a chain's answer and the verdict, each case).
+
+### The migration
+
+A signed `DormancyNotice` and `QuorumBegin` show by themselves only that somebody signed them: anyone
+can open a ledger and sign both, over any amounts, naming any transaction. They show a migration that
+paid an accept when all of this holds. Everyone who acts on such a pair applies this one rule: the
+verifier of migration evidence and of proof 11's, whoever builds, signs or judges a confiscation
+(§Confiscation obligations), the new operator that credits residue, and the members asked to cosign a
+`MigrationCredit` (DEP-20 §8.3).
+
+1. The `QuorumBegin` migrates at least one entry and names a `migration_vout`.
+2. If the accept names its source (`source_ledger_id`, 354), both updates are of that ledger.
+3. The notice carries the offered manifest; its hash is the notice's and the accept's `manifest_hash`.
+4. Every migrated entry is one the manifest offers: same deposit id, same descriptor. (Its fee schedule
+   may have changed since the offer, and is not compared.)
+5. The migrated entries are in strictly ascending deposit id: none twice.
+6. The migrated amounts and the notice's premium together do not exceed the `accepted_total`.
+7. The `QuorumBegin`'s block height is below the accept's `expires_at_height`.
+8. Output `migration_vout` of `new_outpoint_txid` is confirmed and pays the accept's `exit_address`
+   exactly `floor((sum of the migrated amounts + premium) / 1000)` sats.
+9. Output `new_outpoint_vout` of the same transaction pays the vault that `QuorumBegin` declares, its
+   signer as the operator (DEP-03). So nobody else's signature re-describes a real migration with
+   other amounts: whoever signed the pair moved its own vault in the transaction that paid.
+
+Where the verifier's chain does not answer, there is no verdict (§The payment, *No verdict*), and a
+pair is then neither taken nor passed over.
+
+*The source's chain.* A conviction needs more: the two updates are on the chain of the ledger they
+name, as the verifier holds it or builds it (DEP-02 §A reader without a replica), from its replica, the
+relays, and the updates the proof carries in `source_chain`. On a chain that reaches their sequences and
+holds others there, the proof is invalid. With no chain that reaches them there is no verdict, and the
+verifier judges again when it can read more: a source ledger withheld from the relays convicts nobody,
+and does not let a receiver off either, because whoever holds it can bring it. Carried updates are judged
+like any others, from the `LedgerOpen` the id derives from, every cosignature checked. Only the source's
+operator and its quorum together can make one that passes, and what it shows still has to have been
+paid, to the receiver's vault, by a transaction that moved that quorum's own vault.
+
+Vectors: `migration_evidence.json` (the rule: each case's accept, pair and chain answers, the verdict and
+why), `stranger_custody.json` (a source's chain among a stranger's updates).
 
 ### Spend challenge
 
@@ -409,7 +449,7 @@ names it (DEP-03 §Rotation ordering), and a confiscation only as the byte-ident
 dispute it holds. Whoever signed an authorised spend therefore holds its answer, and the window gives
 it `w` blocks to publish one that is already on the relay.
 
-**Authorised confiscation.** A spend of the vault is a confiscation, and excused, iff it is byte-identical (without its witnesses) to a rung of the confiscation ladder (DEP-03 §Confiscation ladder) the rules build from public state: the ledger's history (its operator's chain up to the dispute's last fork point, found from the dispute: the update at that sequence that the `DisputeEnter` naming it chains to by its `previous_hash`, and back from it by hash links to the `LedgerOpen` that derives the ledger's id. Nothing else the operator signed is read: not its updates after the fork point, the fault among them, so a fault that does not replay never stops the rebuild; and not an update beside that chain at any sequence, whenever it was signed, so an operator cannot unmake a confiscation by signing a second update below the fork point afterwards. Vector `confiscation_sibling.txt`. **Which entries count, and for what.** An entry counts toward the fork point when its signer is seated: a member of the `QuorumBegin` governing the sequence the entry names. An entry of anyone else counts only when no seated member has entered (anyone can sign a `DisputeEnter`; a stranger's naming a lower sequence must move nothing). **The dispute's fork point** is the lowest `last_valid_sequence` among the counted entries (DEP-03 §On-Chain State Anchor): the anchor is that update's, the governing `QuorumBegin` is the latest at or below it, and the obligations are the state there. That state, never the builder's own fork's nor one at a sequence a proposer names, gives a respectful confiscation's lottery output (vector `confiscation_respectful_spread.txt`). **The last fork point** is the highest sequence a counted entry names, and it decides one thing only: where the replayed chain ends. No judgment is made at the last fork point. Vector `confiscation_entries.txt` (two seated entries naming different sequences; a member's latest entry is the one that counts, DEP-03 §The dispute). An update whose signatures do not verify is no part of the public state), the public `DisputeArmed` updates on the disputants' forks, the DEP-03 eligibility cut as of the spend's block (arms above it do not count), the confiscation obligations, the fee rule, the anchor (the fork point's, DEP-03 §On-Chain State Anchor), the shape the dispute's grounds give (respectful iff every `DisputeEnter` is for a lapsed quorum), and the tier its nLockTime names (a confiscation tier, never the tie-breaker). Its lottery may be over the set the cut yields for any subset of the arms, a proposer having seen fewer late arms, with that subset's snapshot for the obligations. Anything else, a lottery the cut never yields, another amount or an extra output, is not a confiscation answer. Nothing is excused because the verifier built, cosigned or saw it, and a verifier that missed the dispute rebuilds it from the relay and reaches the same verdict. Vectors: `authorised_confiscation.txt`, and `confiscation_past_fault.txt` (signet soak ledger 6056fb38, 2026-11-04: the operator's chain carried on past the fork point with a colluding majority's invalid credit, a judge that replayed it could not rebuild the honest rung 1 that confirmed, and its challenge lapsed into contagion against an honest participant). Also `confiscation_rule_break_pending.txt` and `confiscation_rule_break_later.txt`: the fault is a cosigned `TransferLock` whose balance commitment is off, with a transfer pending at the fork point, and in the second with two updates the operator built on the fault; what is confiscated is the state before the fault, whatever a replica did with it. Under `grounded-arms-v7` the cut disregards arms without grounds (DEP-03 §Grounded arms): a lottery over an arm whose `DisputeEnter` has no grounds is not a confiscation answer. Under `strict-lottery-v8` (DEP-18) a lottery that includes a key in `Accused(grounds)` (DEP-03 §The accused never win: the operator at the fork point, and the keys the grounded proofs convict) is not a confiscation answer either; under an earlier ruleset it is still the cut of a subset of the arms. Vector: the `judge` cases of `lottery_accused.txt`. A judge that cannot yet judge an arm's proven ground reaches no verdict on the spend (it neither accepts it as answered nor challenges it) until it can, so missing evidence never becomes an accusation. Vector: `grounded_arms.txt`. Under `strict-lottery-v8` the arms are those of a published arm manifest (DEP-03 §Arm manifests): a spend is a confiscation answer iff some valid manifest rebuilds it, never through each armer's latest arm.
+**Authorised confiscation.** A spend of the vault is a confiscation, and excused, iff it is byte-identical (without its witnesses) to a rung of the confiscation ladder (DEP-03 §Confiscation ladder) the rules build from public state: the ledger's history (its operator's chain up to the dispute's last fork point, found from the dispute: the update at that sequence that the `DisputeEnter` naming it chains to by its `previous_hash`, and back from it by hash links to the `LedgerOpen` that derives the ledger's id. Nothing else the operator signed is read: not its updates after the fork point, the fault among them, so a fault that does not replay never stops the rebuild; and not an update beside that chain at any sequence, whenever it was signed, so an operator cannot unmake a confiscation by signing a second update below the fork point afterwards. Vector `confiscation_sibling.txt`. **Which entries count, and for what.** An entry counts toward the fork point when its signer is seated: a member of the `QuorumBegin` governing the sequence the entry names. An entry of anyone else counts only when no seated member has entered (anyone can sign a `DisputeEnter`; a stranger's naming a lower sequence must move nothing). **The dispute's fork point** is the lowest `last_valid_sequence` among the counted entries (DEP-03 §On-Chain State Anchor): the anchor is that update's, the governing `QuorumBegin` is the latest at or below it on the disputed chain, which the vault the spend opens selects (DEP-03 "Which `QuorumBegin` governs"; vector `confiscation_strange_quorum.txt`), and the obligations are the state there. That state, never the builder's own fork's nor one at a sequence a proposer names, gives a respectful confiscation's lottery output (vector `confiscation_respectful_spread.txt`). **The last fork point** is the highest sequence a counted entry names, and it decides one thing only: where the replayed chain ends. No judgment is made at the last fork point. Vector `confiscation_entries.txt` (two seated entries naming different sequences; a member's latest entry is the one that counts, DEP-03 §The dispute). An update whose signatures do not verify is no part of the public state), the public `DisputeArmed` updates on the disputants' forks, the DEP-03 eligibility cut as of the spend's block (arms above it do not count), the confiscation obligations, the fee rule, the anchor (the fork point's, DEP-03 §On-Chain State Anchor), the shape the dispute's grounds give (respectful iff every `DisputeEnter` is for a lapsed quorum), and the tier its nLockTime names (a confiscation tier, never the tie-breaker). Its lottery may be over the set the cut yields for any subset of the arms, a proposer having seen fewer late arms, with that subset's snapshot for the obligations. Anything else, a lottery the cut never yields, another amount or an extra output, is not a confiscation answer. Nothing is excused because the verifier built, cosigned or saw it, and a verifier that missed the dispute rebuilds it from the relay and reaches the same verdict. Vectors: `authorised_confiscation.txt`, and `confiscation_past_fault.txt` (signet soak ledger 6056fb38, 2026-11-04: the operator's chain carried on past the fork point with a colluding majority's invalid credit, a judge that replayed it could not rebuild the honest rung 1 that confirmed, and its challenge lapsed into contagion against an honest participant). Also `confiscation_rule_break_pending.txt` and `confiscation_rule_break_later.txt`: the fault is a cosigned `TransferLock` whose balance commitment is off, with a transfer pending at the fork point, and in the second with two updates the operator built on the fault; what is confiscated is the state before the fault, whatever a replica did with it. Under `grounded-arms-v7` the cut disregards arms without grounds (DEP-03 §Grounded arms): a lottery over an arm whose `DisputeEnter` has no grounds is not a confiscation answer. Under `strict-lottery-v8` (DEP-18) a lottery that includes a key in `Accused(grounds)` (DEP-03 §The accused never win: the operator at the fork point, and the keys the grounded proofs convict) is not a confiscation answer either; under an earlier ruleset it is still the cut of a subset of the arms. Vector: the `judge` cases of `lottery_accused.txt`. A judge that cannot yet judge an arm's proven ground reaches no verdict on the spend (it neither accepts it as answered nor challenges it) until it can, so missing evidence never becomes an accusation. Vector: `grounded_arms.txt`. Under `strict-lottery-v8` the arms are those of a published arm manifest (DEP-03 §Arm manifests): a spend is a confiscation answer iff some valid manifest rebuilds it, never through each armer's latest arm.
 
 ## Embedding
 
@@ -451,7 +491,7 @@ proof another proof contains. It is none if
   DEP-06 type 2 `deposit_id` of the right length; an array of texts.
 
 Optional fields may be absent or `null`: an offer's `min_sats`, `max_sats` and `operator_signature`, an invoice's
-`operator_signature`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
+`operator_signature`, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
 `descriptor` of an offer, and an absent `source_notice_update`, `source_qb_update` or `uncredited_proof` of an
 unhonoured obligation, reads as empty text. A field the variant does not have is ignored. Hex, wherever it is
 judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. Vector:
@@ -950,19 +990,25 @@ vault, not left to the winner's goodwill.
   a recorded offer.
 - **Dangling set.** Over the participants of the eligibility cut, the distinct source
   `QuorumBegin`s (by `new_outpoint_txid`, `migration_vout`) recorded on their forks below their
-  `DisputeArmed`, migrating a non-empty set to the ledger, at a block height below the accept's
-  `expires_at_height` (the accept in the ledger's history up to the fork point, by
-  `manifest_hash`), whose rotation output is confirmed by the snapshot E and unspent through E, and
+  `DisputeArmed` that show a migration which paid the accept outstanding at the fork point (§The
+  migration), whose `exit_address` is the disputed vault's own script, whose rotation output is
+  confirmed by the snapshot E and unspent through E, and
   which the ledger's history up to the fork point does not resolve with a `MigrationCredit`. Every
   entry of each is owed. Likewise every distinct payment (`txid`, `vout`) of a recorded
   `uncredited_proof` that verifies against the ledger's history (§The offer, §The cosigner, §The payment), with
   no `OnchainCredit` of it up to the fork point either, is owed to its `deposit_id`: the output's
   value on the chain × 1000 msat under the evidence's `descriptor`. It is owed whether or not the
-  ledger ever accepted a migration. A record whose proof is invalid adds nothing. A payment sits at the operator's offer address, not the vault, so
+  ledger ever accepted a migration. A record is one member's word, and
+  one that fails adds nothing: it is passed over, and the confiscation is built, signed and judged as
+  without it (a chain view that does not answer is *not yet*, not a failure: no confiscation is built
+  or signed on it). Of several records of one rotation output the first that shows the migration
+  counts, participants in the order of the eligibility cut. A payment sits at the operator's offer address, not the vault, so
   it is not swept: its splice-out is paid from the vault.
 - **Swept inputs.** The confiscation spends, after the vault and in ascending (txid, vout), the
   migration outputs of the dangling set and any outpoint a `MigrationCredit` recorded and no
-  `QuorumBegin` spliced (up to the fork point). They pay the vault's own script (the receiver may
+  `QuorumBegin` spliced (up to the fork point), of those only what pays the disputed vault's own script
+  (its `reserves_id` at the fork point): an input of any other script would leave a spend nobody can
+  sign. They pay it (the receiver may
   not rotate while an accept is outstanding), so they are spent through the confiscation's tier.
 - **Splice-outs.** After the lottery output (and the respectful change), ascending by deposit id,
   then by value, each owed entry whose descriptor is `pk(K)` and whose `floor(amount_msats / 1000) − feerate ×
@@ -1018,7 +1064,8 @@ vault, not left to the winner's goodwill.
   A verifier requires: `acquire_update` in the accused's history, a `DisputeAcquire` naming the
   accused as `new_custodian` and `confiscation_txid` the txid of `confiscation_tx`, whose input 0
   spends the ledger's vault; the source evidence valid as for `MigrationCredit`, migrating to the
-  ledger's operator before the acquire, its output spent by an input of `confiscation_tx` (that is
+  ledger's operator before the acquire and showing a migration that paid its accept (§The migration),
+  its output spent by an input of `confiscation_tx` (that is
   what put it in the dangling set, and what shows there was a migration), unresolved by a
   `MigrationCredit` before it — or the
   `uncredited_proof` valid against the ledger's history before the acquire; at least one residue
