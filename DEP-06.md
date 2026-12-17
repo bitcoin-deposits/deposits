@@ -8,7 +8,7 @@ This document specifies fraud proof construction, embedding, broadcast, and veri
 
 1. **Uncredited on-chain payment**: operator saw sufficient confirmations (proved by block_height in signed updates) but did not credit the deposit. Wallet constructs this autonomously.
 
-2. **Uncredited lightning payment**: operator created a cosigned invoice, received payment (proved by preimage), but did not credit the deposit. Requires the payer to provide the preimage to the wallet.
+2. **Uncredited lightning payment**: operator signed an invoice, which a member cosigned, received payment (proved by preimage), but did not credit the deposit. Requires the payer to provide the preimage to the wallet.
 
 3. **Stale co-signature**: a co-signer's `member_ledger_hash` in a signed update precedes their own later hash — proving they backdated their attestation.
 
@@ -245,9 +245,23 @@ A key with no seat proves nothing: anyone can make a key, an offer, and a paymen
 that does not hold the ledger's chain from sequence 0 reaches no verdict. A verifier SHOULD make these
 checks before it asks its chain anything.
 
-A seated member can still name a payment hash of its own in the operator's name (DEP-10): an
-invoice carries no signature of the operator's, so the evidence does not show that the operator made it. This
-is a known limit. An operator and a member together can make any offer; that is the operator's own doing.
+An operator and a member together can make any offer or invoice; that is the operator's own doing.
+
+### Uncredited Lightning payments (proposed)
+
+*Proposed 2026-12-16, awaiting a ruling.* Both implementations judge a type 2 proof by this section: to enter
+a dispute on it, as the grounds of a `DisputeEnter`, and in the confiscation.
+
+**The invoice.** The evidence carries the invoice's `payment_hash`, `deposit_id`, `amount_msat`, `cosigner_pubkey`,
+`cosigner_ledger_hash` and `cosign_signature`, the `preimage`, and `operator_signature` (hex). Besides
+§The cosigner, a verifier requires that the preimage hashes to `payment_hash`; that `operator_signature` is
+`accused_pubkey`'s over DEP-10's `invoice_digest`; and that the cosignature is over DEP-10's `cosign_digest` of
+that signature. An absent `operator_signature`, or an empty one, makes the proof invalid, never undecided. When
+present it ends the evidence's bytes in the proof hash, as its hex text.
+
+Before 2026-12-16 the evidence showed only that a seated member had cosigned the invoice. One member
+could cosign one the operator never made, with a preimage of its own or one that a payment between two
+strangers gave it, and the other members disputed an honest operator.
 
 ### The payment
 
@@ -418,7 +432,7 @@ A verifier always checks the proof's own evidence. For a proof that needs embedd
 
 **On-chain** (autonomous): the wallet has all evidence — the offer, signed and cosigned, block height proving confirmations, absence of credit on the ledger. The fraud proof is constructed and embedded without interaction.
 
-**Lightning** (interactive): the wallet has the cosigned invoice but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
+**Lightning** (interactive): the wallet has the invoice, signed and cosigned, but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
 
 ## Dispute Lifecycle
 

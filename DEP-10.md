@@ -42,7 +42,7 @@ offer), whoever cosigned it.
 
 A member MUST sign an offer, and likewise an invoice (`cosign_invoice`), only for the ledger's current
 operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. It MUST verify the operator's signature on an
-offer first, whoever sends the request, and refuse one whose `min_sats` is above its `max_sats`. Its signature
+offer first, whoever sends the request, and refuse one whose `min_sats` is above its `max_sats`; an invoice's it verifies likewise (§Offline receive). Its signature
 proves a debt of the operator's: given to anyone who asks, it lets a stranger name an address or a
 payment hash of its own and accuse an honest operator of not crediting it.
 
@@ -238,13 +238,27 @@ The HTLC-bridge model requires the wallet to come online and reveal `r` within t
 1. **Hot-key proxy.** A dedicated agent holds the preimage chain for the wallet's deposit and reveals on demand. Structurally equivalent to how LNURL servers operate today on any LN node — the proxy IS the receiving "LN node" from the network's perspective; the deposits ledger is just the final settlement layer.
 2. **Legacy custodial path.** The operator holds the preimage and the only proof of payment sits with the payer, who has no protocol role; the wallet cannot trigger the deterrent on its own. This path is custodial in effect and is retained for use cases that accept that. Operators MAY continue offering the InvoiceCredit-based receive for ledgers and use cases that need it. The wire format (`InvoiceCredit` discriminant 30) remains valid and the `Uncredited Lightning` fraud proof remains the recourse, exactly as in earlier protocol versions. Operators MUST advertise this regime separately in Kind 39100 — see DEP-04 §"Guarantee Matrix" — so wallets that don't use it can refuse operators that only offer it (and vice versa for offline-only deposits).
 
-   On this path the operator creates the BOLT-11 through their own LN node (holding the preimage), and the invoice is co-signed by a quorum member as evidence of the operator's commitment to credit on payment:
+   On this path the operator creates the BOLT-11 through their own LN node (holding the preimage) and signs the terms it will credit; a quorum member then signs the operator's signature. Both are BIP-340 signatures:
 
-       tag = SHA256("deposits/invoice_cosign")
-       data = ledger_id || payment_hash || deposit_id || amount_msat_le64
-       digest = SHA256(tag || tag || data || member_ledger_hash)
+       tag = SHA256("deposits/invoice/v2")
+       invoice_digest = SHA256(tag || tag || ledger_id || payment_hash || deposit_id || amount_msat_le64)
 
-   The wallet retains the invoice, cosignature, and co-signer pubkey; if a payer later proves payment (provides the preimage) and no `InvoiceCredit` appears, this evidence backs the fraud proof (DEP-06). When the operator's LN node receives payment, they append `InvoiceCredit` with the payment_hash, deposit_id, amount, invoice_id, and sequence_number.
+       tag = SHA256("deposits/invoice_cosign/v2")
+       cosign_digest = SHA256(tag || tag || invoice_digest || operator_x_only || operator_signature || member_ledger_hash)
+
+   where `ledger_id` is the 64-character lowercase hex text (ASCII) and the rest raw bytes. As for an offer, the operator's signature is by the key that operates the ledger and by no delegate, and an invoice it did not sign is not its invoice, whoever cosigned it: a member could name a payment hash of its own, or one that two strangers settled between them. Vector: `signed_invoice.json`.
+
+   The request is `cosign_invoice` with `payment_hash`, `deposit_id`, `amount_msat`, `invoice` (the BOLT-11) and `operator_signature` (hex). A member MUST verify that signature before it signs, whoever asks. It answers `cosigner_pubkey`, `cosigner_ledger_hash` and `cosign_signature`, and the operator passes on only an answer that verifies. The answer to `make_invoice` is `invoice`, `payment_hash`, `deposit_id`, `amount_msat`, `operator_pubkey`, `operator_signature` and, once there is a quorum, those three.
+
+   **Before it is paid.** A wallet, and a gateway that hands out invoices for one, MUST NOT show an invoice to a payer, nor pay it, unless
+
+   - the BOLT-11 itself asks for the amount the wallet asked for, under the answer's `payment_hash`: a payment to another hash is evidence of nothing;
+   - `operator_signature` is the operator's, the one the ledger's verified chain ends with, over this ledger, that hash, the deposit it asked for and that amount;
+   - where the ledger has a quorum, a seated member's cosignature over the same verifies. Without one the invoice is its operator's word, and the wallet says so.
+
+   An invoice made before this rule (2026-12-16) carries no such signature. It is credited as before and is evidence of nothing; it expires within the hour.
+
+   The wallet retains the invoice, both signatures, and the co-signer pubkey; if a payer later proves payment (provides the preimage) and no `InvoiceCredit` appears, this evidence backs the fraud proof (DEP-06). When the operator's LN node receives payment, they append `InvoiceCredit` with the payment_hash, deposit_id, amount, invoice_id, and sequence_number.
 
    **Keeping the invoice.** Since paid and uncredited convicts, the operator must not lose an invoice it issued:
    - It decides the credit on its node's record *of the invoice* (LND `LookupInvoice`, CLN `listinvoices`), and only when at least the invoiced amount arrived. A node's list of payments is what the node itself paid on LND and CLN; an invoice paid from outside never appears there.
@@ -260,7 +274,7 @@ Wallets retain signed and co-signed offers and (legacy-deterrence-mode) invoices
 
 - **On-chain**: if the offer's deadline block passes with sufficient confirmations but no credit, the wallet constructs a fraud proof autonomously (see DEP-06).
 - **Lightning, HTLC-bridge mode**: no evidence retention required. The bridge is atomic by construction — if the operator received an upstream HTLC matching a wallet-held preimage and the on-ledger `TransferLock` never appeared, the operator's upstream HTLC simply times out and the payer is refunded. There's nothing to prove because there's no theft path.
-- **Lightning, legacy deterrence mode**: the wallet retains the co-signed invoice. If a payer provides the preimage proving payment, and no `InvoiceCredit` appears on the ledger, the wallet constructs an `Uncredited Lightning` fraud proof with the preimage as evidence.
+- **Lightning, legacy deterrence mode**: the wallet retains the signed and co-signed invoice. If a payer provides the preimage proving payment, and no `InvoiceCredit` appears on the ledger, the wallet constructs an `Uncredited Lightning` fraud proof with the preimage as evidence.
 
 ## Lightning Trust Boundaries
 
