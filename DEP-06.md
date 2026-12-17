@@ -393,7 +393,9 @@ so a source that pays one and keeps that update to itself until the deadline has
 receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
 could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
 before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
-proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+proof again, and enters if it still stands. It keeps `h` across a restart.
+One migration (one source notice and `QuorumBegin`, against one receiver) has one `h`, whichever update of the
+receiver's a proof of it names: the receiver signs new ones all the time, and none starts the wait again. A receiver shown the proof
 SHOULD publish the source updates it carries and credit the migration.
 
 *What ends the wait.* Once it waits, the proof held is all that decides: the wait ends when the migration has
@@ -899,7 +901,9 @@ of disputed funds. *(Implementation status, 2026-11-14: cl-deposits orchestrates
 vectors `dispute_rearm.json` and `dispute_armed_round.json`) and, as a recovery voter, answers
 `lottery_rearm_sign`: it follows the lottery from the confiscation through each re-arm spend,
 rebuilds the next round's lottery and the spend, and signs only a byte-identical one through an
-open tier. It does not yet propose a spend, arm a later round, or reveal and claim in one.)*
+open tier. It can also arm a later round, propose its spend, reveal and claim in it, but does so only
+with `DEPOSITS_REARM_DRIVE=1` (2026-12-17): as it ships, a lottery left unclaimed in a quorum without a
+cl-deposits voter is not armed again.)*
 
 **The re-arm round, deterministically (draft, 2026-11-05).** Every honest voter must rebuild the
 same recovery spend byte for byte, so the round is fixed by public state alone:
@@ -1154,16 +1158,29 @@ vault, not left to the winner's goodwill.
     and one that never rotates owes its rotation, not yet the residue: no proof 11 stands against it.
   - *What it MUST credit.* A migration the confiscation swept, and a payment **on record** before
     the acquire: named by an `ObligationRecord` on the new operator's own chain since the
-    `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
-    dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
-    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
-    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
-    stranger's record shows nothing the winner had cause to read. The record is the proof itself: proof 11's
+    `QuorumBegin` whose vault was confiscated, or beneath an arm that the lottery it claimed drew
+    among (ruled 2026-12-16). The claim fixes those arms: they are the keys and commitments its
+    revealed leaf names (DEP-03), whether the full set's or a subset's. A sole participant's leaf
+    names none, so there only the new operator's own chain counts. A record is *beneath* an arm when
+    `previous_hash` leads from that `DisputeArmed`, by the same key and with that commitment, back to
+    the record and on to a `DisputeEnter` that forks off from that `QuorumBegin` on and before the
+    acquire, each update signed by the key, a member of the quorum that `QuorumBegin` seated. An arm
+    whose chain breaks off before such an entry has nothing beneath it. Where a key signed several
+    arms with that commitment, a record counts only if it is beneath each of them: the chain cannot say
+    which was drawn, only the key's owner can bring that about, and a second fork signed later so adds
+    nothing. A verifier looks for them on the relays too, and while its chain does not show the claim it
+    has no verdict (§Judging a proof). Any other fork's record shows nothing the winner had cause to
+    read; anyone may date one back. The record is the proof itself: proof 11's
     `uncredited_proof` MUST be one on record byte for byte. Another record of the same payment, under an
     offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
     keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
-  - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
+  - *Beneath the other arms.* The records beneath the arms its claim names bind the new operator: it MUST
+    credit those. An arm that did not reveal is not named by a subset's leaf, nor any other arm by a sole
+    participant's, and the chain then shows no judge that the winner owes what is beneath it. The new
+    operator SHOULD credit that too, of every arm of that lottery it holds: whoever made such a payment did
+    nothing wrong. Left, it convicts nobody.
+  - *Proven later.* A payment on no such record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
     convicts nobody.
   - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room
