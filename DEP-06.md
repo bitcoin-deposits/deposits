@@ -1029,16 +1029,24 @@ vault, not left to the winner's goodwill.
     and one that never rotates owes its rotation, not yet the residue: no proof 11 stands against it.
   - *What it MUST credit.* A migration the confiscation swept, and a payment **on record** before
     the acquire: named by an `ObligationRecord` on the new operator's own chain since the
-    `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
-    dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
-    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
-    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
-    stranger's record shows nothing the winner had cause to read. The record is the proof itself: proof 11's
+    `QuorumBegin` whose vault was confiscated, or beneath an arm that the lottery it claimed drew
+    among (ruled 2026-12-16). The claim fixes those arms: they are the keys and commitments its
+    revealed leaf names (DEP-03), whether the full set's or a subset's. A sole participant's leaf
+    names none, so there only the new operator's own chain counts. A record is *beneath* an arm when
+    `previous_hash` leads from that `DisputeArmed`, by the same key and with that commitment, back to
+    the record and on to a `DisputeEnter` that forks off from that `QuorumBegin` on and before the
+    acquire, each update signed by the key, a member of the quorum that `QuorumBegin` seated. An arm
+    whose chain breaks off before such an entry has nothing beneath it. Where a key signed several
+    arms with that commitment, a record counts only if it is beneath each of them: the chain cannot say
+    which was drawn, only the key's owner can bring that about, and a second fork signed later so adds
+    nothing. A verifier looks for them on the relays too, and while its chain does not show the claim it
+    has no verdict (§Judging a proof). Any other fork's record shows nothing the winner had cause to
+    read; anyone may date one back. The record is the proof itself: proof 11's
     `uncredited_proof` MUST be one on record byte for byte. Another record of the same payment, under an
     offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
     keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
-  - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
+  - *Proven later.* A payment on no such record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
     convicts nobody.
   - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room
