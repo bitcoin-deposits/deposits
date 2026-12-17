@@ -883,9 +883,11 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    Before a node proposes or signs a confiscation, a re-arm spend or a subset claim, it MUST have read
    the dispute from its relays, and MUST NOT take a read they did not finish for the whole. One
    party to a dispute cannot hold up the others by publishing without end: a builder or voter reads
-   at most 10,000 events or 32,000,000 bytes of one key's updates of a dispute, and one that exceeds
-   this has no arm in any proposal it makes or signs (2026-12-17). Its `DisputeEnter` still counts toward the dispute's shape
-   and accused.
+   at most 10,000 events or 32,000,000 bytes of one key's updates of a dispute. What it did read of
+   one that exceeds this counts as anybody's, an arm only with its whole chain from its `DisputeEnter`.
+   Builder and voter may stop at different points of such a flood; the exchange below settles it.
+   (Until 2026-12-17 a key past the limit had no arm at all. A member that published its flood between
+   two reads then had an arm for one and none for the other, and nobody confiscated.)
 5. *A judge without a manifest* never proves anything from a failed rebuild. It challenges, and a
    lapse proves the spend, as for any anchored spend (DEP-06 §Spend challenge). A published manifest
    that does not reproduce the spend is no answer.
@@ -902,12 +904,55 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    rebuilds the challenged spend.
 
 Before confirmation, a voter rebuilds from the proposer's `arms` and signs only a spend that is
-byte-identical to that rebuild. It refuses a set that names an arm it does not hold or does not
-take, or that leaves out an armer its own cut takes. A proposal without `arms` is judged by the
-voter's own view. A late backdated arm can therefore at most delay a spend until views converge. It
-cannot undo a spend that confirmed.
+byte-identical to that rebuild. A proposal without `arms` is judged by the voter's own view. A late
+backdated arm can at most delay a spend until views converge. It cannot undo a spend that confirmed.
 Vectors: `arm_manifest.json`, `confiscation_proposal.json` (one implementation's request, which the
 other signs and builds byte for byte).
+
+**When builder and voter hold different arms** (2026-12-17). A relay may keep an arm from one of them,
+and a member may show each another arm, or flood the relays between their reads. Where every member's
+signature is needed, that stopped the confiscation until one signature was enough. So they tell each
+other what is missing. A voter answers a proposed set with the first of these that applies:
+
+1. **Not yet**, while the arm window is open by its own chain. Two blocks are allowed for tips that
+   differ: it refuses while `tip + 2 < closes`. An arm may be dated back until then.
+2. **It lacks** arms the set names: it says which, in the refusal's `result.lacks`, a list like `arms`.
+3. **Not yet**, when the set names an arm signed above its tip.
+4. **No**, when the set names an arm its own cut does not take.
+5. **One is left out**: an armer the set does not name has an arm that *stands*. The voter attaches that
+   arm's chain, from its `DisputeEnter`, in `result.attached`: base64 updates as in Kind 9100, one armer's,
+   the lowest key's, its latest arm.
+6. **It signs.**
+
+An arm **stands** when the voter's cut takes it, it is signed at or below the voter's tip, its pledge
+confirmed at or below the arm's own height and is unspent now, and its chain is held whole and is no more
+than 40,000 bytes. Every builder that holds such an arm has it in its cut, whatever else it holds. A voter
+MUST NOT insist on any other: an armer that spends its pledge, or whose pledge counts only by another arm's
+date, could otherwise have every proposal refused. Two arms of one armer do for each other, and so a set is
+refused over a missing *armer*, never over which of its arms is named. Two armers that pledge one coin both
+stand; that is open.
+
+Where the arms agree and the rebuild still differs, builder and voter count different entries. The request
+names the builder's in `entries`, also a list like `arms`, and the voter answers `lacks` with those it does
+not hold, or else attaches one the builder does not count.
+
+The builder attaches what a voter lacks to its next request (`attached`), at most 40,000 bytes of updates, in
+the order of `arms`, leaving out what does not fit. It takes in what a voter attached. After either it
+SHOULD propose again at once and not wait for the last request to lapse, up to 12 times in two minutes. An
+arm that is asked for and fits in no request is left out of its next sets. It heeds each voter once per
+request, and only the vault's voters or who answers for them (DEP-04 §Delegated responders).
+
+An attachment is measured before it is decoded: more than 40,000 bytes of updates, or 128 of them, and it is
+ignored. Each update in it MUST be of this ledger and signed by its author, as one from a relay. It is kept
+in a bounded store for each signer. Who names an arm that came attached, that it attached, or whose author
+floods the relays, publishes that arm's chain itself before it proposes, or a judge might not find it.
+
+Old builds send no `entries` and read no `result`. With one in the quorum a confiscation goes on as before:
+where they hold the same arms it is signed, otherwise it waits until the relays have given both the same.
+
+The same holds for a re-arm spend (DEP-06 Phase 4): `lottery_rearm_sign` names the round's arms in `arms`,
+all of one closed window, and the voter's cut is that round's in that window. Vector: `arms_exchange.json`
+(`answers`, `attaches`).
 
 **One participant** takes custody without a draw: the lottery's primary leaf is
 `<participant_xonly> OP_CHECKSIG` (no preimage is revealed; the recovery leaves are unchanged).
@@ -916,7 +961,8 @@ spent pledge would stall. A sole participant is safe because the recovery quorum
 the confiscation against the proof.
 
 **No participant**: no confiscation is built. An armer whose pledge fails the cut MAY re-arm with a
-fresh one (same commitment); its latest arm counts and moves E, which reopens the window. Only an
+fresh one (same commitment); its latest arm counts and moves E. The arm window does not reopen: it is counted from the first
+`DisputeEnter`, and the confiscation waits for whichever pass finds a participant. Only an
 armer's first four `DisputeArmed` (the arm and three re-arms) count, so no one can keep moving E.
 The fold enforces the shape of a re-arm on an armer's fork: it MUST repeat the prior arm's
 `commitment_hash`, and it MUST declare replacement collateral. Collateral after collateral, a fresh
