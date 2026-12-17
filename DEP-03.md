@@ -685,7 +685,7 @@ Concretely, once the confiscation confirms in block C:
 - A member looking for the landed confiscation starts its search at the dispute's first arm, not at
   E. Arms published after C would otherwise lift the search past the confiscation it is looking for.
 - A `DisputeEnter` whose signed header is above C takes no part in the dispute, as an arm above C
-  does not. It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
+  does not. (Vector `confiscation_entered_after.txt`.) It names no fork point (§"The dispute"), its grounds are not counted (so the keys its
   proof convicts are not in `Accused(grounds)`, and the recovery voters do not change), and it admits
   its author to no later re-arm round. Each disputant's part is through its latest `DisputeEnter` at
   or below C whose `last_valid_sequence` is at or above Q, if it has one, and Q itself is read over
