@@ -99,6 +99,8 @@ these went in as rules of every ruleset and stay there. none can make history re
   - an unlinked update is not itself fraud;
   - a `quorum_expired` dispute does not freeze cosigning, and ends on re-establishment;
   - a dispute's ground is read from its record;
+  - offer evidence needs the operator's signature on the offer, and a payment of at least the offer's minimum ([dep-06](DEP-06.md) §The offer, 2026-12-16). The ten disputes recorded on evidence without one are listed there and judged as they were, so no recorded verdict changes;
+  - a payment is on record for proof 11 only as the proof itself ([dep-06](DEP-06.md) §Confiscation obligations, 2026-12-16);
   - a nonce need only be unique within its window ([dep-17](DEP-17.md));
   - a lapsed spend challenge is proven only by a judge that could read where answers go, and is no verdict otherwise ([dep-06](DEP-06.md) §Spend challenge, 2026-11-05);
   - the authorised-confiscation rebuild reads the operator's chain only up to the dispute's last fork point ([dep-06](DEP-06.md) §Authorised confiscation, 2026-11-05); a fault after it that does not replay no longer stops a judge recognising the real confiscation, so the rule only excuses more. Vector: `confiscation_past_fault.txt`;
@@ -108,7 +110,7 @@ these went in as rules of every ruleset and stay there. none can make history re
   - `ObligationRecord` and proof 11 `UnhonouredObligation`;
   - `QuorumChallenge`;
   - `rotation_rungs`;
-  - the offer cosign digest.
+  - the offer digests ([dep-10](DEP-10.md)).
 - **they were ruled intrinsic as security fixes:**
   - the fee cap ([dep-07](DEP-07.md), FINDINGS L6);
   - exit address types and dust floors (FINDINGS L5/L6/D3).

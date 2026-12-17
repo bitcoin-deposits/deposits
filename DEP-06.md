@@ -79,8 +79,13 @@ self-evident and needs no embedding.
 For `UncreditedOnchainPayment` with offer evidence (JSON variant `UncreditedOnchain`):
 
     evidence_bytes = ascii_hex(offer_id) || ascii_hex(deposit_id) || u32_le(deadline_block) || ascii_hex(txid) || u32_le(vout) || u64_le(amount_sats) || confirmed_at_block_hash
+                     || u64_le(min_sats) || u64_le(max_sats) || ascii_hex(operator_signature)
 
-`deposit_id` is the deposit the cosigned offer names (DEP-10 digest), so the proof names the
+The evidence's JSON ends with `min_sats` and `max_sats` (integers) and `operator_signature` (hex), the
+terms and the signature of the operator's offer (DEP-10). Evidence recorded before December 2026 has none of them: a field
+that is absent, or null, adds no bytes. Present, it must be what it says: an empty `operator_signature` is a bad one.
+
+`deposit_id` is the deposit the offer names (DEP-10 digest), so the proof names the
 payment's owner; the evidence also carries the deposit's `descriptor` (not hashed: verifiers check it
 hashes to `deposit_id`), which gives the owner's address. The deadline is **never carried**: a
 verifier ignores the evidence's `required_confirmations` and requires the operator's update at
@@ -184,9 +189,44 @@ the copy. A verifier, and a node judging what it receives, therefore holds to th
 Vectors: `equivocation_detect.json` (copies with a hash and with a pubkey altered, a genuine cosigned
 pair), and `lottery_accused.txt` (DEP-03: a cosigner renamed, a witness slot filled by another).
 
+### The offer
+
+Offer evidence convicts only on an offer the accused made: `operator_signature` MUST verify under
+`accused_operator_pubkey` over DEP-10's offer digest, rebuilt from the evidence. Without it the proof is
+invalid, and never *no verdict*. The same goes wherever an offer is read: the grounds of a `DisputeEnter`, what
+a confiscation pays, the residue, and what a member holds an operator to.
+
+Until 2026-12-16 the evidence showed only that a seated member had cosigned the offer. One member could
+cosign an offer the operator never made, naming an address that one stranger happened to pay another, and the
+quorum confiscated an honest operator's vault and paid that member out of it.
+
+*Recorded offers.* The offers that convicted an operator before that are history, and are judged as they
+were: without `operator_signature`, the cosignature over
+
+    tag = SHA256("deposits/offer_cosign")
+    digest = SHA256(tag || tag || ledger_id || offer_id || deposit_id || operator_x_only || len(address) || address
+                    || deadline_block_le32 || member_ledger_hash)
+
+They are these ten, by that digest, all on regtest, and no other unsigned offer is evidence:
+
+    f35c645c52cba39a13138a11ed2dc6abe19d66773a782a9a7bac8ab1ea6db31b
+    af828903ae5003480cfd083ab7db87acbdd76de8691b0dfb5de97c120ca0511c
+    1ec5fdb192c75fb3f280ae9f84587af028ba3cd49d4052de7a38d8d42e274501
+    caeb8e6e19f59f3e29060b17f521af67db9f8916b16d89c81459d196edd60e8e
+    94d1cf865af4ca20acc618f6890a9da574c24e3d4503d135b3ab5e76eed43d1a
+    626476dcebadf9294a441d72fb4190b5ad0cd95d23713968c157feaebd31bb9f
+    577cee55219b89f14d03f9509c09fc5aff6c9ad0f47009997b4ecf7c743b47cf
+    39f6b27957b3964021e156ecf91380f2aa31e9ec15d5ae89c7ffb0bf2de48229
+    e2b04bdd8990b571fc66208be2e86a1beca06ed0157dbb033b3ddf1bcbbff5b5
+    6f7769b49abf28c9aeb6175b455af11c3d1f17bbd90ea530f3c6fbee4e409104
+
+Vector: `recorded_offers.json` (the ledgers, the proofs and what each payment was). An unsigned offer still open
+when its operator or a judge takes this rule is evidence of nothing; the operator still owes the payment (DEP-10
+§Completion), and a wallet asks for another offer.
+
 ### The cosigner
 
-An uncredited payment is the one fault whose evidence the accused did not sign. The offer (type 1) or
+The offer (type 1) or
 invoice (type 2) is a debt of the accused's only because a member of its quorum cosigned it, so a
 verifier requires, from the ledger's own chain from sequence 0 to `proof_sequence`:
 
@@ -208,8 +248,9 @@ A key with no seat proves nothing: anyone can make a key, an offer, and a paymen
 that does not hold the ledger's chain from sequence 0 reaches no verdict. A verifier SHOULD make these
 checks before it asks its chain anything.
 
-A seated member can still name an address or a payment hash of its own in the operator's name (DEP-10):
-the evidence does not show that the operator made the offer. This is a known limit.
+A seated member can still name a payment hash of its own in the operator's name (DEP-10): an
+invoice carries no signature of the operator's, so the evidence does not show that the operator made it. This
+is a known limit. An operator and a member together can make any offer; that is the operator's own doing.
 
 ### The payment
 
@@ -217,7 +258,8 @@ The payment is read from the verifier's own chain, never from the evidence. A ve
 finds output `vout` of `txid` in the block `confirmed_at_block_hash` of its best chain, and requires that
 it
 
-- pays the scriptPubKey of `funding_address`, and exactly `amount_sats`;
+- pays the scriptPubKey of `funding_address`, and exactly `amount_sats`, which is no less than the offer's
+  `min_sats` (DEP-10: a smaller payment is not credited). The maximum excuses nothing: a payment above it is owed whole;
 - confirmed at or below the offer's `deadline_block` (DEP-10: a later payment need not be credited);
 - confirmed at least the governing `service_response_blocks` below the signed height of the update at
   `proof_sequence`. The difference is signed: a payment that confirmed above that height was not
@@ -414,7 +456,7 @@ A verifier always checks the proof's own evidence. For a proof that needs embedd
 
 ## On-chain vs Lightning Evidence
 
-**On-chain** (autonomous): the wallet has all evidence — cosigned offer, block height proving confirmations, absence of credit on the ledger. The fraud proof is constructed and embedded without interaction.
+**On-chain** (autonomous): the wallet has all evidence — the offer, signed and cosigned, block height proving confirmations, absence of credit on the ledger. The fraud proof is constructed and embedded without interaction.
 
 **Lightning** (interactive): the wallet has the cosigned invoice but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
 
@@ -889,9 +931,11 @@ vault, not left to the winner's goodwill.
   by one operator on one ledger, the `QuorumBegin` later and naming the notice, the accept on this
   ledger. *Payment:* `uncredited_proof` (356), an `UncreditedOnchainPayment` proof with offer
   evidence (JSON, as broadcast) against this ledger; the fold requires its `descriptor` to hash to
-  its `deposit_id` and its offer cosignature valid by a member of the ledger's quorum at the fork
-  point (DEP-10 digest): the quorum the `DisputeEnter` forked from, whatever a fork's own state
-  keeps of it.
+  its `deposit_id` and its offer's signatures valid (DEP-10), the cosignature by a member of the ledger's quorum at the fork
+  point: the quorum the `DisputeEnter` forked from, whatever a fork's own state
+  keeps of it. The fold reads a record whose offer carries no `operator_signature`, its cosignature valid over the
+  earlier digest (§The offer), since forks recorded before December 2026 hold some; it adds nothing below unless it is
+  a recorded offer.
 - **Dangling set.** Over the participants of the eligibility cut, the distinct source
   `QuorumBegin`s (by `new_outpoint_txid`, `migration_vout`) recorded on their forks below their
   `DisputeArmed` that show a migration which paid the accept outstanding at the fork point (§The
@@ -899,7 +943,7 @@ vault, not left to the winner's goodwill.
   confirmed by the snapshot E and unspent through E, and
   which the ledger's history up to the fork point does not resolve with a `MigrationCredit`. Every
   entry of each is owed. Likewise every distinct payment (`txid`, `vout`) of a recorded
-  `uncredited_proof` that verifies against the ledger's history (§The cosigner, §The payment), with
+  `uncredited_proof` that verifies against the ledger's history (§The offer, §The cosigner, §The payment), with
   no `OnchainCredit` of it up to the fork point either, is owed to its `deposit_id`: the output's
   value on the chain × 1000 msat under the evidence's `descriptor`. It is owed whether or not the
   ledger ever accepted a migration. A record is one member's word, and
@@ -941,7 +985,10 @@ vault, not left to the winner's goodwill.
     dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
     armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
     each of those updates carries its signature: anyone may publish a fork of any ledger, and a
-    stranger's record shows nothing the winner had cause to read. Arming members record what is owed (above), so this is what the
+    stranger's record shows nothing the winner had cause to read. The record is the proof itself: proof 11's
+    `uncredited_proof` MUST be one on record byte for byte. Another record of the same payment, under an
+    offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
+    keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
   - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
