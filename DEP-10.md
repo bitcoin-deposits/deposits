@@ -130,6 +130,15 @@ proof of it was true.)
 
 The wallet retains the offer, both signatures, and the co-signer pubkey as evidence. If the operator does not credit the deposit by the block it is due (DEP-06 §The payment), this evidence is used to construct a fraud proof (see DEP-06).
 
+**Whom an offer may name.** An offer is a debt once a payment to it confirms, and its first credit needs the
+deposit. So an operator MUST NOT sign an offer, nor an invoice, for a deposit that is not open and whose
+`DepositOpen` a member would refuse: the descriptor is valid (DEP-16 §Descriptor validity, the test a member
+puts to the `DepositOpen` itself; `descriptor_validity.json`) and no longer than the quorum takes, nor than
+8192 bytes where no member declared less. A payment to such an offer could never be credited, so that a
+stranger's 330 sats convicted the operator (DEP-06), or stopped the ledger of one that signs nothing past the
+block a credit is due. The offer outlives the quorum it was signed under: an operator does not seat a member whose
+`max_descriptor_bytes` is below what it promises credits under.
+
 ### Credit (disc 35)
 
 When a payment to the funding address has the confirmations §Depth asks, the operator appends `OnchainCredit` with the txid, vout, amount, and funding address.
