@@ -124,7 +124,7 @@ deposits-wallet withdraw home 100000 --to bc1q...
 
 **Cross-ledger routing.** `route` finds a courier deposit that bridges the sender's and receiver's ledgers and runs an HTLC across both. There's no "Lightning Network" per se — couriers are just deposits with two ledger relationships.
 
-**Swaps (atomic cross-ledger trades).** `swap-advertise`, `swap-list`, `swap-request`, `swap-listen` — same machinery, but for trustless deposit-for-deposit swaps. Built on the transfer primitive ([DEP-09](DEP-09.md)).
+**Swaps (atomic cross-ledger trades).** `swap-advertise`, `swap-list`, `swap-request`, `swap-listen` — same machinery, but for trustless deposit-for-deposit swaps. Built on the transfer primitive ([DEP-09](DEP-09.md)). The taker locks first (it holds the preimage). `swap-request`, `route` and `bridge-pay` show the amount, the fees and the block a failed payment comes back at before they lock, ask on a terminal unless `--yes`, and refuse a fee over 3 % and 100 sats (`--max-fee-sats`) or a window over 288 blocks (`--max-lock-blocks`).
 
 ---
 

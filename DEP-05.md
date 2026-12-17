@@ -19,6 +19,14 @@ The operator a member consents to is the ledger's operator now: the one its `Led
 
 The `QuorumJoin` goes on a ledger of the member's own that can take one. When the ledger it was asked through cannot (its quorum is past expiry, or its custody has moved), the member records it on another it operates, including one it has just acquired and not yet rotated, where its own signature suffices; it names the ledger it used as `member_ledger_id` in its signed response, and the operator records that one in `QuorumAddMember`.
 
+**What a member writes for an asker** (member policy; it changes no validity). Anyone can open a ledger and ask, and a `QuorumJoin` takes a sequence of the member's own ledger and a round of its quorum's cosignatures. A member MUST take the request from the operator it names only (DEP-04 §Who may ask) and MUST bound what it writes:
+
+- When its `QuorumJoin` for that operator and ledger already runs as long as asked, or at most 143 blocks less while at least 144 blocks remain, the member grants the consent on that record: it writes nothing, and answers with the expiry recorded.
+- A ledger whose quorum seats the member is otherwise always served.
+- For all other ledgers, the member counts the `QuorumJoin`s of the last 144 blocks on its own ledger, leaving out those for ledgers that seat it, and refuses when they are 8 for this operator, 32 in all if no vault of the asking ledger confirmed, or 128 in all. A vault confirmed when an output a `QuorumBegin` of the ledger names is in a block and pays its `reserves_id`. It decides before it stores a ledger it did not hold.
+
+The refusal says to ask again later. Vector: `consent_bounds.json`.
+
 The request is addressed to a ledger the member operates (its `l` tag), since that is where a member looks for requests and where it records its `QuorumJoin`: the `member_ledger_id` recorded for it in the quorum it last sat in, and when that one does not answer (it was closed, or lost), another ledger the operator holds or sees advertised as that member's. It is never the ledger the member is asked into. A request MAY also name the member's key (`p` tag). A member named in a request for a ledger it does not operate SHOULD answer with an error instead of silence, so the operator can ask elsewhere without waiting out its timeout; who operates a ledger is public, so the answer tells a stranger nothing. A request that neither names the member nor a ledger it operates is somebody else's and gets no answer.
 
 Anyone can answer a request, whose id is public. The operator takes a consent that carries the member's consent signature, whoever sends it, and takes an error for the member's only when the member's key signed the response, or a key the response carries the member's delegation for ([dep-04](DEP-04.md) §Delegated responders, with the ledger asked at as `d`). Any other answer is dropped as if it never came: it neither ends the wait nor speaks for the member. Told that the member does not operate the ledger, or after no answer, the operator SHOULD ask at another of its ledgers; any other error is the member's refusal, whichever ledger it is asked at.
@@ -238,6 +246,60 @@ ground as the record shows it: it is a `quorum_expired` dispute iff it carries a
 after the label rule above was fixed, because the records were older than the fix.) Vector:
 `dispute_ground.json`.
 
+**The wait before an expiry dispute** (member policy; it judges nothing and changes no verdict). From
+`quorum_expiry` the operator may re-establish with a majority and the members may confiscate with one.
+A member SHOULD enter a `quorum_expired` dispute only above `quorum_expiry + wait`, with `wait` 144
+blocks (about a day) unless it is set otherwise. That holds whatever prompts it: its own expiry watch,
+another member's `DisputeEnter` or notice, or a `QuorumExpired` proof, which anybody can publish; it
+then enters on its own watch once the wait is over. Why not sooner: an operator that is late by hours,
+not gone, keeps its ledger by rotating, and a dispute ties up its members' pledges. Why not later: in a
+quorum of up to three members one signature opens the vault from `quorum_expiry + 720` (DEP-03
+§Spending Tiers), the operator's included, since its key is in every tier's script. Members that have
+all armed confiscate well before that. Members still waiting then have nothing to set against a
+member that armed early and said nothing, or against the operator alone.
+
+The wait does not stop a member that armed and withholds its signature. Where the others are short of a
+majority without it, they too must wait for the tier one signature opens, and there it is a race (DEP-03
+§"When one signature is enough"). What the wait gives them is a place in that race.
+
+The arm window of a dispute entered at once after the wait MUST close before one signature is enough:
+with `offset` the distance from `quorum_expiry` to the first tier one member signs (720 for up to three
+members, 4032 above), `wait` is at most `offset - arm window - 2`, and never below 0. A member whose
+setting is longer uses that bound for that quorum, and says so loudly. A member that waits less than
+144 breaks no rule, and a confiscation is valid however soon it was entered. Vector:
+`expiry_dispute_wait.json`. (Until 2026-12 deposits-rust waited 720 blocks and cl-deposits 3.)
+
+The wait and the one after a late rotation (below) both have to be over: the later of the two decides.
+A dispute, entered, does not take the ledger from its operator: until a confiscation confirms, its
+members sign a re-establishing `QuorumBegin` as before, and yield to it once it stands (below).
+
+**After a late rotation** (member policy; it judges nothing and changes no verdict). A rotation can
+confirm long after the `quorum_expiry` its `QuorumBegin` records: its rungs waited for signatures, or
+its operator was down. The operator then holds a vault already past its expiry, and needs time to
+land the next rotation, with a fresh one. A member SHOULD NOT act on the expiry of a `QuorumBegin`
+that records a rotation (enter a `quorum_expired` dispute, publish its proof, arm, propose a
+confiscation or sign one) below height `from`:
+
+- once a rung of that rotation is in a block, `from` is that block's height plus
+  `service_response_blocks`, the largest a seated member declared and 72 when none did;
+- while no rung is, `from` is the height at which the member itself first found the expired quorum's
+  rotation unconfirmed, plus the same number. A rotation kept out of every block therefore holds
+  nobody for longer than that.
+
+That is at most one wait before the confirmation and one after it, for each recorded `QuorumBegin`.
+A further `QuorumBegin` takes its quorum's cosignatures at the tier then open, and its
+`quorum_expiry` is above its own height and at or below every `membership_until` its members
+consented to, so a series of them holds the members for no longer than the commitments they signed,
+and two waits. Only this ground waits: a dispute on any other never does. A confiscation made sooner
+by members that did not wait is exactly as valid. (Copies of the signet soak, 2026-12-16: the
+lost rotations of ledgers B and H completed thousands of blocks past their expiry, and members
+confiscated the new vaults one and two blocks after they confirmed.) Vector: `expiry_wait.json`.
+
+A dispute that forked below such a `QuorumBegin` is no ground for taking the vault it made either: a
+confiscation spends the vault of the `QuorumBegin` governing the fork point (DEP-06 §Authorised
+confiscation), and one that spends the later vault answers no challenge, so a member MUST NOT arm on,
+propose or sign it. Vector: `confiscation_later_vault.txt`.
+
 **A replica that is behind** (member policy; it judges nothing and changes no verdict; found and
 written 2026-12-17). A member disputes an expired quorum on the replica it holds, and one that missed
 the operator's newest `QuorumBegin` shows an expiry long since moved. But what the operator signs is no
@@ -263,8 +325,13 @@ three members (DEP-03 §Spending Tiers). So:
 - Where its chain view does not say whether the vault was spent, it MUST NOT dispute, and SHOULD tell
   its operator, with the block from which one signature spends the vault.
 
-The wait before a dispute and these 144 blocks together stay within the bound on that wait, so the arm
-window still closes before one signature is enough. Vector: `expired_replica.json`.
+The 144 blocks to catch up follow the wait before an expiry dispute (above), and the two together stay within
+the bound on that wait: a member is past them at `quorum_expiry + min(wait + 144, offset - arm window - 2)`. So
+the arm window still closes before one signature is enough.
+
+Only a member's own watch enters a dispute on this ground, after these checks. Another member's `DisputeEnter` or
+notice, and a `QuorumExpired` proof, which anybody can publish, say nothing of how old the member's own copy is:
+they may make it look sooner, and no more. Vector: `expired_replica.json`.
 
 **When a `quorum_expired` dispute ends.** Its ground is the expiry of the `QuorumBegin` governing at
 its `last_valid_sequence`. Re-establishment answers exactly that ground: once the operator's chain
