@@ -390,7 +390,10 @@ store) and found no answer. A node that cannot read them (no relay answers it, o
 spent ledger) reaches no verdict: it publishes nothing, keeps the challenge owed and judges it again
 later, as a judge that cannot read the relay does for any spend. Nor does it lapse while the judge
 has no verdict on whether the spend is the confiscation: a ground it cannot judge decides it (DEP-03
-§Grounded arms), or its chain did not answer for a pledge or an output the rebuild reads. An unanswered
+§Grounded arms), or its chain did not answer for a pledge or an output the rebuild reads. Where a judge
+needs time to try what grounds it cannot judge may come to, it MUST answer on what was published when it
+was first asked, and what is published since MAY only excuse the spend: otherwise each new entry would
+put the verdict off. An unanswered
 question is never "no such output", and is asked again. A verifier receiving a lapsed proof
 does the same before accepting it. This holds under every ruleset (DEP-18): it only narrows what
 convicts. (Regtest `confiscation-answer`, 2026-11-04: a judge that followed the base ledger but read
@@ -403,7 +406,9 @@ answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 without an error and knows none of the recent blocks. A node MUST hold back from judging, entering,
 arming, confiscating and signing a confiscation while its backend reports headers more than one block
 past its blocks, reports its first sync, has not answered for 2 minutes, or has a newest block more
-than 3 hours old; in all but the last it MUST also refuse to cosign. (On regtest, where blocks come when
+than 3 hours old, or 2 hours ahead, by the node's clock. While it lacks blocks it has headers of, or does
+not answer, the node MUST also refuse to cosign; in the other cases the height rule of DEP-02 suffices.
+(On regtest, where blocks come when
 someone makes them, the first sync and the age of a block say nothing.) What it would have judged has no
 verdict, and is judged once the view is in order. A node SHOULD tell its operator at once, and SHOULD
 list what has no verdict, since when and why.
