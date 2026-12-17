@@ -346,7 +346,9 @@ so a source that pays one and keeps that update to itself until the deadline has
 receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
 could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
 before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
-proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+proof again, and enters if it still stands. It keeps `h` across a restart.
+One migration (one source notice and `QuorumBegin`, against one receiver) has one `h`, whichever update of the
+receiver's a proof of it names: the receiver signs new ones all the time, and none starts the wait again. A receiver shown the proof
 SHOULD publish the source updates it carries and credit the migration.
 
 *What ends the wait.* Once it waits, the proof held is all that decides: the wait ends when the migration has
