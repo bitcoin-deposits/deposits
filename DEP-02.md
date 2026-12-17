@@ -41,7 +41,8 @@ whose operation does not read changes no replica, and so nothing can follow it.
    operation when its table gives no such field, also where another operation has one.
 4. A field the table does not mark optional MUST be there.
 5. A field has exactly its size. A bool is one byte, 0 or 1. A public key is 33 bytes, 02 or 03 and the x
-   of a point of the curve. Text is UTF-8.
+   of a point of the curve. Text is well-formed UTF-8, and is hashed as those bytes wherever it is hashed
+   (a deposit id, a ledger id, a preimage).
 6. A list of fixed-size entries (keys, ledger ids, txids, outputs, cosignatures) is whole entries and
    nothing after them. A list of none is said by leaving an optional field out, so an operation has one
    encoding. The same holds for a manifest.
@@ -55,7 +56,15 @@ reader would write for them. That includes an operation's own id, `SHA256` of it
 §8.3): a reader that drops a skipped record and hashes the rest knows an `ExitRequest` by another id than
 its depositor does, and its `ExitCancel` finds nothing.
 
-Vector: `vectors/record_forms.json` (which bytes read, and the two ids).
+An event carries an update as base64 (RFC 4648 §4) in its one form: the standard alphabet, padded, with
+no whitespace and no bits left over. Any other text is no update.
+
+**The operator reads its own operation first.** Before it signs an operation or asks anyone for a
+cosignature, an operator MUST read it back from the bytes it would sign, and judge what it read, as a
+member will. A request's field that is empty or malformed is refused there. Otherwise every member refuses
+the draft, and whoever sent the request has the operator asking for cosignatures it can never get.
+
+Vector: `vectors/record_forms.json` (which bytes read, which texts are an update, and the two ids).
 
 ## Signed Ledger Update
 
