@@ -272,8 +272,10 @@ learns it. So the proof's hash, which holds the preimage, must be in an anchor (
 - is in this ledger's history, at a sequence below `proof_sequence`, signed by the accused;
 - holds the hash as a `TransferLock`'s `transfer_nonce` or a `DeliveryEmbed`'s `request_hash`;
 - has a signed `block_height` at least `W` below that of the update at `proof_sequence`, where
-  `W = max(service_response_blocks, 6)`: the ledger's governing terms, as for an on-chain payment, and never
-  fewer blocks than a cosigner's tip may be from the operator's (DEP-02).
+  `W = max(service_response_blocks, D + 6)`, the one window for every payment (§The payment). `D`, the depth a
+  credit waits for, is 0 here: a payment on the chain can still be undone until it is deep, so its operator waits,
+  and one over Lightning is final when its preimage is out. What is left is the 6 blocks that a cosigner's tip may
+  be from the operator's (DEP-02).
 
 The verifier finds that update in the history itself, the lowest signed height if there are several. The
 broadcast does not have to name it, and a broadcast's word for where it is counts for nothing. An
@@ -524,7 +526,9 @@ judged, is an even number of hex digits and nothing else, and a public key is a 
 `proof_reading.json`.
 
 *Copies.* `proof_hash` does not cover the cosignature, the block or the proof update, so a copy that is refused may have
-the hash of a proof that is true. A verifier MUST NOT drop or refuse a proof because another with its hash failed.
+the hash of a proof that is true. A verifier MUST NOT drop or refuse a proof because another with its hash failed. One that
+keeps only so many proofs it cannot judge yet MUST NOT lose a true one to a crowd of false ones: whenever it had no room,
+it SHOULD read the ledger's proofs from the relays again, to the end and not only a relay's first answer, until it can judge them.
 
 ## Verification
 
