@@ -511,6 +511,10 @@ silently ignored. Vector: `proof_json.txt`.
 the evidence of an `ObligationRecord` (which the fold reads, so that two readings would be two ledgers), and in a
 proof another proof contains. It is none if
 
+- it is not UTF-8, or an escape in it names half of a character, or it nests more than 127 arrays and objects, its
+  own included, even where what nests is ignored;
+- a number in it, even one that is ignored, is not a whole number from 0 to 2^64-1 written in digits alone (readers
+  round, overflow and underflow the others each in their own way);
 - any object in it names a key twice, after escapes, even where the key is ignored;
 - `proof_type`, `accused`, `ledger_id` or `evidence` is absent, or the evidence is not an object with exactly one
   variant, one that this section gives the proof's type;
@@ -522,19 +526,26 @@ Optional fields may be absent or `null`: an offer's `min_sats`, `max_sats` and `
 `operator_signature` and `anchor_*` fields, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
 `descriptor` of an offer, and an absent `source_notice_update`, `source_qb_update` or `uncredited_proof` of an
 unhonoured obligation, reads as empty text. A field the variant does not have is ignored. Hex, wherever it is
-judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. Vector:
-`proof_reading.json`.
+judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. A text
+is hashed as its UTF-8, whether it was written in escapes or not. An offer whose `funding_address` is longer than 255 bytes is
+no evidence, since what is signed holds its length in one byte. Vector: `proof_reading.json`.
 
 *Copies.* `proof_hash` does not cover the cosignature, the block or the proof update, so a copy that is refused may have
 the hash of a proof that is true. A verifier MUST NOT drop or refuse a proof because another with its hash failed. One that
 keeps only so many proofs it cannot judge yet MUST NOT lose a true one to a crowd of false ones: whenever it had no room,
 it SHOULD read the ledger's proofs from the relays again, to the end and not only a relay's first answer, until it can judge them.
 
+*Room.* Anybody can make a key, open a ledger and publish a proof that names it, so what a member keeps MUST be bounded by
+the ledgers it cosigns, in bytes as well as in number, and not by the ledgers others name. A member keeps a proof only if, true, it would
+have the member dispute a ledger it cosigns, and counts it against that ledger. It keeps no other: when it comes to cosign a ledger, it
+SHOULD read that ledger's proofs from the relays, to the end. A ledger it fetched only to judge a proof SHOULD be dropped again
+when others take its place, and fetched anew if a proof needs it.
+
 ## Verification
 
 A verifier checks the proof's own evidence, and nothing else of a broadcast.
 
-**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs per accused ledger, preferring those nearest to judgeable when full, SHOULD drop a proof held for an hour unjudged, and SHOULD NOT wait on the catch-up while handling other traffic. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
+**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs, and at most 256 KiB of them, per ledger it cosigns, preferring those nearest to judgeable when full, SHOULD drop a proof held for an hour unjudged, and SHOULD NOT wait on the catch-up while handling other traffic. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
 
 ## On-chain vs Lightning Evidence
 
