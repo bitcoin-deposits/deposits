@@ -587,7 +587,8 @@ a `DisputeEnter` and publish it under a ledger's tag. One by a key the `QuorumBe
 dispute's fork point does not seat gives the dispute neither its shape nor an accused. A key is seated as
 that `QuorumBegin` lists it, its parity byte included: the same update under the other parity still verifies,
 and anybody can publish it; such a copy counts for nobody and takes nobody's place. Not seated are a member
-added after that `QuorumBegin`, one it left out, an earlier operator, and the operator it accuses. Who may arm
+added after that `QuorumBegin`, one it left out, an earlier operator, and the operator it accuses. With no
+`QuorumBegin` at the fork point there is nobody to seat and no vault, and every entry counts. Who may arm
 is not changed here, but an arm on such an entry whose grounds cannot be judged yet is excluded, and stops no
 cut. (One stranger's entry, on a proof about a ledger nobody holds, can never be judged. Published before the
 confiscation it stopped every member that read it from building one; published at any time it left an honest,
