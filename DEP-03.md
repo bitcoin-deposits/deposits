@@ -560,12 +560,15 @@ the cosignatures its lifecycle tier asks (DEP-05 §Lifecycle). An entry on any o
 fork point. The same entries decide as before: those of members the `QuorumBegin` seats, and others'
 only when no member has entered. So neither of these moves the fork point back: one member naming an
 old sequence, or an operator signing a second version of an old update that its quorum did not
-cosign. (Before this rule it was the lowest sequence named, and either of them took every deposit
+cosign. A `DisputeEnter` appended to a fork its signer already has (how both implementations entered
+again until 2026-12-16) chains to the signer's own last update, so it names a sequence and not which
+update: it counts for any supported chain that has that sequence and the operator's update its fork
+starts from. (Before this rule it was the lowest sequence named, and either of them took every deposit
 cosigned since out of the ledger.)
 
 *Who may win.* An arm counts only if its fork owes what the ledger owes at the fork point: its entry
-is on that chain, at or below the fork point, and every update between the two seats, unseats or
-begins a quorum (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`). Those move nobody's money,
+is on that chain, at or below the fork point, and every update between the two (for an appended entry,
+between where its fork starts and the fork point) seats, unseats or begins a quorum (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`). Those move nobody's money,
 so a member does not lose its place to a quorum changed after it entered. A member whose entry is
 further back fetches the chain, MAY enter again at the fork point on the same grounds, and arms
 there; its earlier entry is then superseded (§"The dispute") and the same coin may back the new arm
