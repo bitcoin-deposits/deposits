@@ -352,7 +352,13 @@ waiting is still valid for that `cosign_data`.
   It never attaches them to other bytes, and it may drop them.
 - **Only the quorum's.** An operator MUST ignore a cosignature by a key outside the set the update is
   judged against (the active quorum, or the staged members for a first `QuorumBegin`), valid or not:
-  anyone can answer a request on the relays, and an update carrying such a signature is refused.
+  anyone can answer a request on the relays, and an update carrying such a signature is refused. Where no
+  quorum is seated the set is empty and any cosignature is one too many: before the first `QuorumBegin`
+  (which its staged members cosign), on a member's dispute fork, and on the `DisputeEnter` that opens it.
+  An expired quorum is still the set, also when the operator no longer needs it. A key counts once, and an
+  update has at most 7 cosignatures, the largest quorum's (`MAX_QUORUM_SIZE_POLICY`). Check the keys
+  before any signature. The operator signs the list of cosignatures (DEP-02 §Operator), so a copy of an
+  update with more of them is not the operator's update, and takes nothing from the one that is.
 - **`cosign_response_seconds`** (advisory, default 30): the time a member has to answer a cosign
   request, and so the least an operator waits before calling a round short. A member SHOULD answer
   within it, and SHOULD answer cosign requests ahead of other relay traffic. Wall-clock time is not on
