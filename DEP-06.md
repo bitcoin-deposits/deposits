@@ -398,6 +398,16 @@ carries only the dispute's updates, without the base chain, and proved an honest
 when the window closed. Both implementations now rebuild from the judge's own base chain plus the
 answer.) Vector: `vault_spend_anchor.txt` (`judge` lines).
 
+**A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can
+the accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by
+under that key's name, apart from everyone else's, and know that the relay finished. Where it did not, the
+judge cannot read where answers go, and reaches no verdict. It MAY bound what it reads of one key, at no
+less than the newest 64 answers or 16 MB (the largest answer on record is 98 kB): what a key publishes past
+that is its own loss, and holds off no verdict on it. Answers by anyone else it SHOULD read as well; that
+read may be cut short without holding off a verdict, or any stranger could hold off every one. An honest
+signer's answer is published under its own key. (Found 2026-12-17: 32 large answers by a stranger hid an
+honest signer's from both implementations.)
+
 What an answer is not. A child of `H` that is not a rotation naming the spend proves nothing about
 the spend's signers: it is exactly what an honest confiscation looks like (the operator's own next
 update, past the fork point), and what an equivocating operator leaves beside a real rotation; such
