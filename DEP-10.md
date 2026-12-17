@@ -80,7 +80,7 @@ not show that a completion was sent, nor what the operator has since made of the
   its deadline. Only the deadline ends an offer.
 - Once means once however the payment reaches the operator. A named completion, the watch and any
   other path that credits decide and commit as one step: "is this output credited?" is read from
-  the history the credit extends, updates still being cosigned included. Two `OnchainCredit`s
+  the history the credit extends, updates still being cosigned included, and all of it: an operator or a member that keeps only its newest updates at hand still answers for what the older ones credited. Two `OnchainCredit`s
   naming one output are not a rule break (no verifier rejects a repeated outpoint, and recorded
   ledgers hold them); a member MAY refuse to cosign an `OnchainCredit` that names a funding address
   when the history it holds already credits that output to that address. That refusal is policy
