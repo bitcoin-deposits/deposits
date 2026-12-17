@@ -40,6 +40,13 @@ cosigns or a wallet pays.
 *An offer the operator did not sign is not its offer.* It is never evidence against it (DEP-06 §The
 offer), whoever cosigned it.
 
+**Upgrading an operator** (2026-12-16). An offer or invoice made before operators signed theirs is still owed
+and still credited, but it is evidence of nothing, so whoever pays one after the judges have upgraded has only
+the operator's word. On any network with real money an operator therefore drains first: it stops making offers and
+invoices, keeps running until every open one is credited, expired or past its deadline (an offer's is at most
+1008 blocks away, an invoice's an hour), and only then do it and its members upgrade. On a test network it may
+upgrade at once.
+
 A member MUST sign an offer, and likewise an invoice (`cosign_invoice`), only for the ledger's current
 operator (DEP-04 §Who may ask), in that operator's name and while it is in good standing. It MUST verify the operator's signature on an
 offer first, whoever sends the request, and refuse one whose `min_sats` is above its `max_sats`; an invoice's it verifies likewise (§Offline receive). Its signature
@@ -255,6 +262,8 @@ The HTLC-bridge model requires the wallet to come online and reveal `r` within t
    - the BOLT-11 itself asks for the amount the wallet asked for, under the answer's `payment_hash`: a payment to another hash is evidence of nothing;
    - `operator_signature` is the operator's, the one the ledger's verified chain ends with, over this ledger, that hash, the deposit it asked for and that amount;
    - where the ledger has a quorum, a seated member's cosignature over the same verifies. Without one the invoice is its operator's word, and the wallet says so.
+
+   **After it is paid.** The depositor, once the payer gives it the preimage, has the evidence's hash embedded on this ledger at once (DEP-06 §Uncredited Lightning payments): the operator's time to credit is counted from there.
 
    An invoice made before this rule (2026-12-16) carries no such signature. It is credited as before and is evidence of nothing; it expires within the hour.
 
