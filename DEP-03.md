@@ -240,8 +240,8 @@ Every authorised spend of a vault carries, as its last output, a zero-value anch
   the update before it exists before the rotation is built, so there is no circularity, and the
   `QuorumBegin` is the unique child of `H` on the operator's chain;
 - a confiscation: `H = tagged_hash("deposits/fork-point", cosign_data)` of the disputed ledger's
-  update at the dispute's fork point, the lowest `last_valid_sequence` its `DisputeEnter`s name
-  (DEP-06 §Phase 2; which `DisputeEnter`s are the dispute's: §"The dispute" below). `cosign_data` (DEP-02 §Signing) leaves out every signature, so every variant of
+  update at the dispute's fork point (§"Where a dispute starts" below; which `DisputeEnter`s are
+  the dispute's: §"The dispute"). `cosign_data` (DEP-02 §Signing) leaves out every signature, so every variant of
   that update gives the same `H`. Its chain hash would not do: replicas hold the tip with different
   cosignature sets, and the fork point is a tip (regtest 2026-10-21: one disputant's `DisputeEnter`
   extended another variant of the fork-point update than the proposer's, and it never recognised the
@@ -523,14 +523,23 @@ it, the honest confiscation no longer rebuilt, and the lapsed challenge convicte
 governing `QuorumBegin`, and everything read of the operator's chain past it, is found so:
 
 1. **Past a `QuorumBegin`, an update of the operator's is on the ledger's chain only if the quorum in
-   force cosigned it**: a majority of that `QuorumBegin`'s members by verified cosignatures (each member once, by its
-   x-only key: the parity byte of a key on an update is under no signature, and anyone can publish a copy
-   with it flipped), or for a
-   `QuorumBegin` what DEP-05 asks of an establishment at its `block_height` (read no later than the tip,
-   or than the spend's block once there is one). The first `QuorumBegin` of an operator or a custodian is
-   on it only if a majority of the members it seats cosigned it. The quorum in force is that of the
-   `QuorumBegin` before it by hash links, or where a link is not held, of the latest below it that is on
-   the chain.
+   force cosigned it**, and "cosigned" means one thing wherever this document asks it: the threshold
+   DEP-05 §Lifecycle sets for that operation at that height, of that `QuorumBegin`'s members.
+   - The height is the update's `block_height`, or the tip if that is lower, or the spend's block once
+     there is one. The threshold falls as the height rises, to none at the last tier, and the height is
+     the signer's own word.
+   - A value-moving operation past `quorum_expiry` has no threshold that is enough: it is not cosigned,
+     whoever signed it.
+   - Members are counted by verified cosignatures, each once, by x-only key: the parity byte of a key on
+     an update is under no signature, and anyone can publish a copy with it flipped.
+   - An update that anyone but a member cosigned as well is not cosigned. A replica refuses it, so a
+     judge that took it would put every honest member on a chain it cannot enter on. (At the last tier no
+     signature is asked for, and none is looked at.)
+
+   The first `QuorumBegin` of an operator or a custodian is on the chain only if a majority of the
+   members it seats cosigned it. The quorum in force is that of the `QuorumBegin` before it by hash
+   links, or where a link is not held, of the latest below it that is on the chain; a custodian's first
+   follows none of an earlier operator's. Vector `cosigned.json`: every kind of operation, tier and count.
 2. A later `QuorumBegin` beside which more members of the quorum in force entered than on it is not on
    the disputed chain, whoever cosigned it. **Only an entry that chains to the update it names says which
    branch its signer stands on**: its `previous_hash` is an update of the operator's at exactly its
@@ -591,6 +600,75 @@ builders', so the watch's anchor missed the real confiscation; its challenge lap
 proofs against three honest cosigners.) A judge also excuses a confiscation built under the reading
 before this rule, over every `DisputeEnter` a disputant ever made: that only excuses more, never
 convicts more, so it holds under every ruleset (DEP-18). Vector: `dispute_scope.txt`.
+
+**Where a dispute starts (2026-12-16; every ruleset).** The dispute's **fork point** is the highest
+`last_valid_sequence` a counted `DisputeEnter` names on a chain its quorum stands behind. What the
+ledger owes there is what the dispute's winner will owe.
+
+*A chain its quorum stands behind.* The entry's `previous_hash` is the chain hash of the operator's
+update at the sequence it names, and hash links lead back from there to the `LedgerOpen`. Every
+update on that chain from its governing `QuorumBegin` through the named one conforms, and carries
+the cosignatures its lifecycle tier asks (DEP-05 §Lifecycle). An entry on any other chain names no
+fork point. The same entries decide as before: those of members the `QuorumBegin` seats, and others'
+only when no member has entered. So neither of these moves the fork point back: one member naming an
+old sequence, or an operator signing a second version of an old update that its quorum did not
+cosign. A `DisputeEnter` appended to a fork its signer already has (how both implementations entered
+again until 2026-12-16) chains to the signer's own last update, so it names a sequence and not which
+update: it counts for any supported chain that has that sequence and the operator's update its fork
+starts from. (Before this rule it was the lowest sequence named, and either of them took every deposit
+cosigned since out of the ledger.)
+
+*Who may win.* An arm counts only if its fork owes what the ledger owes at the fork point: its entry
+is on that chain, at or below the fork point, and every update between the two (for an appended entry,
+between where its fork starts and the fork point) seats, unseats or begins a quorum (`QuorumAddMember`, `QuorumRemoveMember`, `QuorumBegin`). Those move nobody's money,
+so a member does not lose its place to a quorum changed after it entered. A member whose entry is
+further back fetches the chain, MAY enter again at the fork point on the same grounds, and arms
+there; its earlier entry is then superseded (§"The dispute") and the same coin may back the new arm
+(§"When a pledge is live"). A member that enters SHOULD publish any update of the operator's that
+its entry rests on and the relays lack: an entry on an update nobody else holds names nothing.
+
+*What builders and voters refuse.* A voter MUST NOT sign a confiscation that forks from anywhere but
+the highest such entry it holds, its own copy of the chain included. Neither may anyone build or
+sign from a fork point below an update that moves value, that its quorum stands behind, and that one
+of those who named the fork point cosigned itself: it promised that deposit, and enters above it.
+
+*Nothing dated above the tip (2026-12-17).* A judge counts no `DisputeEnter` and no `DisputeArmed`
+dated above the block the spend confirmed in (§When the set is final). Until there is a spend, a
+builder and a voter MUST read the dispute as of their own tip: nothing dated above it counts yet, and
+it counts once the chain is there. One member whose arm was dated ahead of the chain was otherwise in
+a lottery that no judge could rebuild, and the honest signers were convicted at the lapse. A voter
+whose tip is a block or two behind the builder's refuses for now, and is asked again. The block a
+spend confirms in lies above the tip it was built at, and an entry dated between the two does count
+for a judge. So nobody builds or signs while a `DisputeEnter` dated at most 6 blocks above its tip
+would change the fork point, the shape or the accused. Only a member's *first* `DisputeEnter` of the
+dispute is waited for. Its latest is the one that counts, so it could otherwise enter high, then low,
+then high again, each time a few blocks ahead, and hold everybody up until one signature is enough.
+A member that has an entry dated at or below the tip has had its wait; a stranger's entry, and one
+that adds nothing, are not waited for. Vector: `entry_ahead.json`. What stays possible is
+a reorganisation deep enough to confirm the spend below the height of an arm it counted.
+
+*Time to enter again.* A voter whose own entry is left behind SHOULD NOT sign until
+`dispute_arm_blocks` have passed since it first saw that fork point. It counts from what it saw, not
+from any entry's date, since an entry's signer chooses its date. Otherwise an operator could keep a
+finished update back until the arm window had closed, have one member enter there, and that member
+would win alone by the others' signatures. A voter waits at most twice in one dispute, and keeps
+what it has waited for across a restart. Twice is enough: every update the operator can hold back
+needs a cosigner that holds the one before it, so while colluders are short of the threshold the
+honest members together are at most one behind. It is a voter's policy and changes no verdict.
+
+*Two branches its quorum cosigned.* If the threshold really cosigned two versions of a sequence, each
+is a chain its quorum stands behind. Builders and voters take the one with the higher entry, and
+between equals the one whose fork point has the lower chain hash. A judge excuses a confiscation
+built from either. Deposits that are only on the other branch are not owed by the winner. Every
+member that cosigned both is convicted by the pair (DEP-06, `Equivocation`).
+
+*A judge also accepts the reading before this rule*, the lowest sequence a counted entry names, so a
+confiscation made by it stays excused. Until a later ruleset ends that, an operator and a
+confiscation threshold acting together can still choose a lower fork point, and the deposits
+cosigned above it are lost to their depositors.
+
+Vectors: `fork_support.json`, `confiscation_respectful_spread.txt`, `confiscation_proposal.json`,
+`confiscation_proposal_cl.json`, `confiscation_proposal_before.json`.
 
 **Only a member's entry counts** (found 2026-12-16; DEP-06 "Only a member enters a dispute"). Anybody can sign
 a `DisputeEnter` and publish it under a ledger's tag. One by a key the `QuorumBegin` governing at the
@@ -674,8 +752,10 @@ cld26 cosigned an invalid credit, was proven for it, armed the dispute and won c
 
 **Eligibility snapshot.** For each armer take its latest `DisputeArmed` (highest sequence on its
 fork; a re-arm replaces the declaration). Let `E` be the highest signed-header `block_height` among
-those updates. Under v2 signing the header's `block_hash` binds that height to a real block, so an
-armer cannot place E in the future; backdating its own arm lowers E only if it is the latest armer,
+those updates. An armer chooses the height of its own arm, and
+nobody checks it against the chain when it signs; so a builder and a voter count no arm dated above
+their own tip (§"Nothing dated above the tip"), and E is never in the future of a confiscation they
+build. Backdating its own arm lowers E only if it is the latest armer,
 and an honest armer's pledge, confirmed before it arms, is still created at or below E.
 An armer is a **participant** iff all of:
 
