@@ -456,6 +456,10 @@ Where a party holds a lock on one ledger for a lock of its own on another, it co
 - the chain shows every update up to past the operation's `expiry`, and not the operation;
 - it is a lock that only the wallet's own secret completes, and the wallet has told nobody the secret. Nobody can take the money then, whatever becomes of the lock. The lock can still land until the operation's `expiry`, and then holds the money until its `timeout_height`: the wallet says both heights.
 
+**Trying again.** One secret opens every lock behind its hash, so a second lock for the same payment hash is a second payment, whoever asked for it. A wallet signs one only when the first has come to nothing: the chain shows it returned, or shows every update up to past its `expiry` and not the lock. An operator's or a bridge's word that the payment failed is not that. Until then a further try sends the request that was signed the first time; the ledger takes it once. The wallet therefore stores the signed request before it sends it, and when it has no record (it was restored) it looks for such a lock on the paying ledger's verified chain.
+
+**Advertisements.** What a ledger can do and what it charges a wallet takes only from an advertisement signed by the operator the verified chain names. Anyone can publish one under any ledger's tag.
+
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
 
 ## Conforming Wallet Checks
