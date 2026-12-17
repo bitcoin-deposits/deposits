@@ -582,6 +582,19 @@ proofs against three honest cosigners.) A judge also excuses a confiscation buil
 before this rule, over every `DisputeEnter` a disputant ever made: that only excuses more, never
 convicts more, so it holds under every ruleset (DEP-18). Vector: `dispute_scope.txt`.
 
+**Only a member's entry counts** (found 2026-12-16; DEP-06 "Only a member enters a dispute"). Anybody can sign
+a `DisputeEnter` and publish it under a ledger's tag. One by a key the `QuorumBegin` governing at the
+dispute's fork point does not seat gives the dispute neither its shape nor an accused. A key is seated as
+that `QuorumBegin` lists it, its parity byte included: the same update under the other parity still verifies,
+and anybody can publish it; such a copy counts for nobody and takes nobody's place. Not seated are a member
+added after that `QuorumBegin`, one it left out, an earlier operator, and the operator it accuses. Who may arm
+is not changed here, but an arm on such an entry whose grounds cannot be judged yet is excluded, and stops no
+cut. (One stranger's entry, on a proof about a ledger nobody holds, can never be judged. Published before the
+confiscation it stopped every member that read it from building one; published at any time it left an honest,
+confirmed confiscation without a judge to excuse it, and the lapsed challenge convicted its signers.) A judge
+applies this from `strict-lottery-v8` on; under an earlier ruleset every entry counts, as it did. Vectors
+`confiscation_unjudgeable.txt`, `dispute_entrants.txt`.
+
 *Participation is open, winning is grounded (informative).* Anyone may arm, for any motive: a member may copy another's valid grounds into its own `DisputeEnter` simply because joining looks worthwhile, and motive is never examined. But the winner's fork becomes the ledger's canonical history, so under `grounded-arms-v7` (DEP-18) only an arm whose fork's `DisputeEnter` has grounds counts in the cut (§Grounded arms below). Cosigners therefore never sign a lottery that could make a `DisputeEnter` without grounds canonical. (Signet soak, 2026-11-02: an arm on cld1's fork, whose `DisputeEnter` cited a proof every verifier had rejected, was a participant in F's lottery.)
 
 **Grounded arms (`grounded-arms-v7`).** When the ruleset in force at the dispute's fork point
