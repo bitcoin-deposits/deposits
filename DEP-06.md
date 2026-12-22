@@ -346,7 +346,9 @@ so a source that pays one and keeps that update to itself until the deadline has
 receiver no way to meet it. A `MigrationCredit` at any sequence therefore answers the proof. A verifier that
 could judge an uncredited migration for the first time at height `h` MUST NOT enter a dispute on it
 before `h + w`, `w` the receiver's governing `service_response_blocks` at the accept; it then judges the
-proof again, and enters if it still stands. It keeps `h` across a restart. A receiver shown the proof
+proof again, and enters if it still stands. It keeps `h` across a restart.
+One migration (one source notice and `QuorumBegin`, against one receiver) has one `h`, whichever update of the
+receiver's a proof of it names: the receiver signs new ones all the time, and none starts the wait again. A receiver shown the proof
 SHOULD publish the source updates it carries and credit the migration.
 
 *What ends the wait.* Once it waits, the proof held is all that decides: the wait ends when the migration has
@@ -484,6 +486,24 @@ NOT take an update's absence from such a read for the end of the chain because s
 its presence from anyone but a custodian. Vector: `judge_lacks.json`. (Found 2026-12-17 on regtest's record, read
 500 events at a time as real relays give them: of ten honest confiscations on long ledgers both implementations
 found six to be none, and had no verdict on four.)
+
+**How long a ledger can be, and who can still judge it.** Rebuilding a confiscation replays the ledger from its
+start, so the work grows with its length and no read makes it shorter. A member keeps the whole ledger on disk,
+and MUST build, sign and judge from that and not from what it keeps in memory or from what a relay still has. A
+judge without a replica has to read all of it first. Where the ledger is longer than it reads and rebuilds within
+the time it gives a proof, it has no verdict, and that is the right answer: it neither enters nor arms on the
+proof, accuses nobody and excuses nobody. It SHOULD say so with the length it read. The theft is still judged by
+the ledger's own members. What is lost is the disputes that judges without a replica would open on the signers'
+other ledgers, so an operator of a very long ledger is held by its own quorum and by less beyond it.
+
+**A relay that is gone.** A judge reads the relays that are there and acts on what they give. But an answer that only a relay now gone holds is not seen, and that nobody answered, or that a member did not enter a dispute, is known only where every relay has been asked. So a verdict that rests on somebody's silence (a lapsed challenge; a `DisputeDereliction`), whether the node is about to publish it, accept it or judge it as the ground of an entry, is no verdict while one of the relays the node is set to use is not connected. The node MUST say which relay it waits for. It does not wait for good, or one dead relay would protect every thief. With `P` half (rounded down) of the fewest `dispute_response_blocks` the node has declared on any ledger it is a member of, at most 144 and 144 where it declared none:
+
+- it waits for a relay that has been gone for fewer than `P` blocks, and not for one that has been gone longer;
+- it waits with one verdict for fewer than `P` blocks in all, counted from its first judgement of it, whichever relays come and go meanwhile.
+
+Both are counted in blocks by the node's own tip, and kept across a restart. After that the verdict is reached on what the others give. Since the node's own time to enter a dispute is at least `2P`, at least half of it is left then. A node SHOULD try a relay that was not there when it started again at intervals, and say which one has been gone for longer than `P`. A relay that is connected and does not finish a read is the case above, not this one. Vector: `relays_gone.json`.
+
+**A challenge nobody could hear.** The window of a challenge is the time others have to answer it. A judge that published one SHOULD NOT prove its lapse before `w` blocks have passed since a relay confirmed the challenge to it (DEP-04 §What is sent once).
 
 **A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
 accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
@@ -855,7 +875,9 @@ of disputed funds. *(Implementation status, 2026-11-14: cl-deposits orchestrates
 vectors `dispute_rearm.json` and `dispute_armed_round.json`) and, as a recovery voter, answers
 `lottery_rearm_sign`: it follows the lottery from the confiscation through each re-arm spend,
 rebuilds the next round's lottery and the spend, and signs only a byte-identical one through an
-open tier. It does not yet propose a spend, arm a later round, or reveal and claim in one.)*
+open tier. It can also arm a later round, propose its spend, reveal and claim in it, but does so only
+with `DEPOSITS_REARM_DRIVE=1` (2026-12-17): as it ships, a lottery left unclaimed in a quorum without a
+cl-deposits voter is not armed again.)*
 
 **The re-arm round, deterministically (draft, 2026-11-05).** Every honest voter must rebuild the
 same recovery spend byte for byte, so the round is fixed by public state alone:
@@ -1100,16 +1122,29 @@ vault, not left to the winner's goodwill.
     and one that never rotates owes its rotation, not yet the residue: no proof 11 stands against it.
   - *What it MUST credit.* A migration the confiscation swept, and a payment **on record** before
     the acquire: named by an `ObligationRecord` on the new operator's own chain since the
-    `QuorumBegin` whose vault was confiscated, or on the fork of another participant in that
-    dispute (its `DisputeEnter` forks off from that `QuorumBegin` on and before the acquire, and it
-    armed after the record). A participant is a member of the quorum that `QuorumBegin` seated, and
-    each of those updates carries its signature: anyone may publish a fork of any ledger, and a
-    stranger's record shows nothing the winner had cause to read. The record is the proof itself: proof 11's
+    `QuorumBegin` whose vault was confiscated, or beneath an arm that the lottery it claimed drew
+    among (ruled 2026-12-16). The claim fixes those arms: they are the keys and commitments its
+    revealed leaf names (DEP-03), whether the full set's or a subset's. A sole participant's leaf
+    names none, so there only the new operator's own chain counts. A record is *beneath* an arm when
+    `previous_hash` leads from that `DisputeArmed`, by the same key and with that commitment, back to
+    the record and on to a `DisputeEnter` that forks off from that `QuorumBegin` on and before the
+    acquire, each update signed by the key, a member of the quorum that `QuorumBegin` seated. An arm
+    whose chain breaks off before such an entry has nothing beneath it. Where a key signed several
+    arms with that commitment, a record counts only if it is beneath each of them: the chain cannot say
+    which was drawn, only the key's owner can bring that about, and a second fork signed later so adds
+    nothing. A verifier looks for them on the relays too, and while its chain does not show the claim it
+    has no verdict (§Judging a proof). Any other fork's record shows nothing the winner had cause to
+    read; anyone may date one back. The record is the proof itself: proof 11's
     `uncredited_proof` MUST be one on record byte for byte. Another record of the same payment, under an
     offer nobody signed or with another amount, showed the winner nothing it owed, and whoever recorded it could
     keep the true proof back until the residue was due. Arming members record what is owed (above), so this is what the
     winner could know of.
-  - *Proven later.* A payment nobody has on record and that is proven to the new operator all the
+  - *Beneath the other arms.* The records beneath the arms its claim names bind the new operator: it MUST
+    credit those. An arm that did not reveal is not named by a subset's leaf, nor any other arm by a sole
+    participant's, and the chain then shows no judge that the winner owes what is beneath it. The new
+    operator SHOULD credit that too, of every arm of that lottery it holds: whoever made such a payment did
+    nothing wrong. Left, it convicts nobody.
+  - *Proven later.* A payment on no such record and that is proven to the new operator all the
     same, before its rotation or after, SHOULD be credited while its reserves have room. Left, it
     convicts nobody.
   - *Room.* Until the residue is credited the new operator keeps room for it: it promises that room

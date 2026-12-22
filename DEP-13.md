@@ -192,12 +192,25 @@ Common fields:
 - **forward_amount_msats**: amount the courier will lock on the destination ledger
 - **lock_type**: echoed from the request
 
+The advertisement is an estimate; `forward_amount_msats` is the offer. A wallet MUST judge it before
+it locks anything (it names the courier's fee), and MUST judge leg 2 by it afterwards.
+
 PTLC-only fields:
 
 - **point_p**: the sender's `P` echoed back (lets the wallet detect server-side substitution before locking)
 - **blinding_point**: `T = G·t` as a 33-byte compressed secp256k1 point (66 hex). The wallet computes `P_b = P + T` locally and uses `pointlock(P_b)` for the Leg 1 lock. The courier MUST never disclose the scalar `t` itself.
 
 Pending routes expire after 10 minutes if no matching inbound lock arrives.
+
+The request is public, and so is its hash. A courier:
+
+- MUST answer a repeated request in the same terms with the same route (for PTLC, the same `T`);
+- MUST refuse a request that names a hash it already has a route for in any other terms, or whose route
+  has run: the first would redirect somebody else's payment, the second would be opened with a preimage
+  that is public;
+- SHOULD refuse a route it cannot pay now, and one whose destination operator's transfer fee exceeds
+  its own;
+- MUST have the route in durable storage before it answers.
 
 ## Transfer Execution
 
@@ -213,12 +226,19 @@ The wallet initiates a `transfer_lock` (DEP-09) on the source ledger:
   - PTLC: `pointlock(<P_b>)` where `P_b = P + T`, computed locally by the wallet from the response's `blinding_point`
 - **timeout_height**: current block + safety margin (e.g., 288 blocks)
 
+The wallet SHOULD show its user, before it signs, the amount, the fees and the height the lock ends at.
+If the route fails, the funds come back at that height and not sooner: nothing but the completion or the
+timeout ends a lock (DEP-09).
+
 ### Step 4: Courier Forwards
 
-The courier monitors Kind 9100 updates for TransferLock operations targeting its deposits (filtered by `#i` tag). When it detects an inbound lock:
+Leg 2 is the courier's own money. Anyone can publish a Kind 9100 event under a ledger's tag and a Kind
+20102 answer to a public request id, so the courier MUST act only on each ledger's verified chain
+(DEP-04 §Wallet trust path): a leg 1 counts when it is pending there, and a leg is completed or failed
+when the chain says so. An answer decides nothing. When the chain of the source ledger holds an inbound lock:
 
 1. Looks up the route in its pending routes (keyed by `hash` for HTLC, by `point_p` for PTLC) to find the destination
-2. If no pending route exists, falls back to a default routing strategy (HTLC only — PTLC requires explicit pre-negotiation because of the blinding state)
+2. If no pending route exists, does nothing: there is no one to forward to, and the lock goes back to its sender at its timeout. It also does nothing for a lock of less than the route's amount, or one whose timeout leaves leg 2 fewer than 12 blocks. Several locks may carry the hash (it is public); any one that meets the route's terms serves
 3. For PTLC: verifies the inbound lock's `completion_script` is `pointlock(P_b)` where `P_b == P + T` for the route's stored `P` and `t`. Rejects the route on mismatch.
 4. Initiates a `transfer_lock` on the destination ledger:
    - **source_deposit_id**: courier's deposit on destination ledger
@@ -228,12 +248,15 @@ The courier monitors Kind 9100 updates for TransferLock operations targeting its
      - HTLC: `sha256(<hash>)` (same hash)
      - PTLC: `pointlock(<P>)` (the sender's unblinded point — receiver claims by revealing `s`)
    - **timeout_height**: inbound timeout minus `timeout_margin_blocks` (e.g., 144 blocks)
+   - **expiry** (DEP-17): a few blocks from now (the implementations use 6), so that a lock held back by the destination operator cannot land once the receiver has gone
+
+The courier signs one leg 2 per route. It MUST have it in durable storage before sending it, and after a lost answer or a restart it sends the same operation again, never a second one.
 
 The timeout margin ensures the courier can always claim the inbound side after learning `s` (or the preimage) from the outbound side.
 
 ### Step 5: Wallet Completes
 
-The wallet monitors Kind 9100 updates on the destination ledger (filtered by `#d` and `#t=70`) for a TransferLock targeting its deposit. When found, the wallet sends a `transfer_complete` (Kind 20101 to the destination operator) carrying:
+The wallet follows the destination ledger's verified chain for a pending TransferLock to its deposit. It MUST NOT reveal anything unless that lock carries at least `forward_amount_msats` behind the agreed script, with enough blocks left for the completion to land, and no later than its own lock's timeout. When found, the wallet sends a `transfer_complete` (Kind 20101 to the destination operator) carrying:
 
 - **transfer_id**: from the outbound TransferLock
 - For HTLC: **preimage** (32-byte hex) — the preimage of the lock's `sha256(H)`
@@ -243,15 +266,99 @@ The wallet supplies whichever field matches the lock's `completion_script` oblig
 
 ### Step 6: Courier Completes
 
-The courier monitors Kind 9100 updates on its ledgers for TransferComplete operations (filtered by `#d` and `#t=71`). When it observes a release on Leg 2:
+The courier follows the verified chains of its ledgers. When leg 2 is completed there:
 
 1. Matches the outbound transfer_id to an active route
 2. Builds the inbound-side `transfer_complete` witness:
    - HTLC: reuses the observed `preimage` verbatim
    - PTLC: extracts the observed scalar `s` from the Leg 2 witness, computes `s' = (s + t) mod n` on secp256k1 (where `t` is the courier's stored blinding scalar for this route), and uses `s'` as the scalar witness
-3. Sends `transfer_complete` on the inbound ledger
+3. Sends `transfer_complete` on the inbound ledger, and again until that ledger's chain shows leg 1 completed or refunded. It does not stop at leg 1's timeout: until the operator refunds it, a completion can still land
 
 Both transfers are now settled. The wallet's funds moved from ledger A to ledger B; the courier earned the route fee. For PTLC, an observer correlating the two `completion_script` values (`pointlock(P)` on Leg 2 vs `pointlock(P + T)` on Leg 1) sees two unrelated curve points; correlating the two revealed scalars (`s` vs `s + t`) also sees two unrelated 32-byte values.
+
+## Swaps Between Two Depositors (Kinds 39103, 20103, 20104)
+
+**Status: Proposed.** The messages are those deposits-rust sends (`swap-advertise`, `swap-request`,
+`swap-listen`); no second implementation has met them yet.
+
+A depositor (the *maker*) offers to pay out of its deposit on one ledger for a payment to it on
+another. Whoever answers the offer (the *taker*) picks the preimage. A swap is a route: the maker is the
+courier, the taker's lock is leg 1 and the maker's is leg 2, and everything said of them above holds. Only
+the messages that agree the route differ. They are ordinary Nostr events with JSON content, in the clear;
+amounts are in millisatoshis, ids and hashes in lowercase hex. A reader MUST ignore fields it does not know.
+
+### Swap advertisement (Kind 39103, replaceable)
+
+Signed by the maker. Tags: `d` = `source_deposit_id`, `l` = `source_ledger`. So a maker has one
+advertisement for each deposit, and a new one replaces it.
+
+| Field | Type | |
+|---|---|---|
+| `maker_pubkey` | 64 hex | The maker's Nostr key, x-only. MUST be the event's author; a reader MUST ignore an advertisement where it is not |
+| `network` | string | `bitcoin`, `testnet`, `signet` or `regtest` |
+| `source_ledger` | 64 hex | The ledger the maker pays on |
+| `source_deposit_id` | 32 hex | The maker's deposit there |
+| `available_msats` | integer | The most it pays out, over all swaps of this advertisement |
+| `desired_ledgers` | array of 64 hex | Where it would rather be paid. A hint, not a limit. Absent: no preference |
+| `fee_fixed_msats`, `fee_rate_bps` | integer | Its fee, see below. Absent: 0 |
+| `min_swap_msats`, `max_swap_msats` | integer | Bounds on `amount_msats`. Absent or 0: none |
+| `relay_url` | string | Where it listens for requests. May be absent |
+| `expires_at` | integer | Unix time after which the advertisement is void. Absent or 0: never |
+| `note` | string | For people. May be absent |
+
+For `amount_msats` received on `source_ledger` the taker pays, on its own ledger, `amount_msats` and
+
+    fee = fee_fixed_msats + floor(amount_msats * fee_rate_bps / 10000)
+
+Each side also pays the transfer fee its own operator charges for its own lock (DEP-07).
+
+### Swap request (Kind 20103, ephemeral)
+
+Signed by the taker. Tag: `p` = the maker's key.
+
+| Field | Type | |
+|---|---|---|
+| `swap_ad_event_id` | 64 hex | The event id of the advertisement it answers |
+| `amount_msats` | integer | What the taker is to receive on the advertisement's `source_ledger` |
+| `hash_hex` | 64 hex | SHA-256 of a 32-byte preimage the taker picked. It MUST be a new one for each swap |
+| `taker_source_ledger` | 64 hex | The ledger the taker pays on. It MUST differ from `source_ledger` |
+| `taker_source_deposit_id` | 32 hex | The deposit it pays from |
+| `taker_dest_deposit_id` | 32 hex | The deposit it receives on, on `source_ledger` |
+| `relay_url` | string | Where it listens for the response |
+
+Relays do not store it, nor the response: each side subscribes before the other can send.
+
+### Swap response (Kind 20104, ephemeral)
+
+Signed by the maker. Tags: `p` = the taker's key, `e` = the request's event id.
+
+| Field | Type | |
+|---|---|---|
+| `request_event_id` | 64 hex | The request's event id |
+| `accepted` | boolean | |
+| `reason` | string | For people. Only when not accepted |
+| `maker_dest_deposit_id` | 32 hex | The maker's deposit on `taker_source_ledger`, where it is to be paid. Present if, and only if, accepted |
+| `timeout_right_blocks` | integer | How many blocks from now the taker's lock is to end (the implementation asks 288) |
+| `timeout_left_blocks` | integer | How many of them the maker's own lock has; it ends `timeout_right_blocks - timeout_left_blocks` before the taker's (the implementation answers 144) |
+| `fee_msats` | integer | The fee. It MUST NOT exceed what the advertisement says |
+
+### What each side does
+
+1. The maker refuses a request that names no current advertisement of its own, is outside its bounds, is
+   more than is left of `available_msats`, or is one it cannot pay now; and one whose hash it already has
+   a route for in other terms, or whose route has run (Step 2). The same terms asked again get the same
+   answer. What was only asked for uses up none of `available_msats`: asking is free. The route MUST be in
+   durable storage before the answer is sent.
+2. The taker takes an answer only from the advertisement's author and to its own request: the request's id
+   is public, and anyone can answer it. It MUST NOT lock if the fee exceeds the advertisement's, if it cannot
+   verify both ledgers' chains, or if its user's limits on fee and lock time are not met.
+3. **The taker locks first**: `amount_msats + fee_msats` on `taker_source_ledger` to
+   `maker_dest_deposit_id`, under `sha256(<hash_hex>)`, ending `timeout_right_blocks` from now. It holds the
+   preimage, so a maker that locked first could be claimed from and never paid.
+4. The maker locks once that lock is pending on the verified chain, as a courier does in Step 4:
+   `amount_msats` on `source_ledger` to `taker_dest_deposit_id`, under the same hash.
+5. The taker judges the maker's lock by Step 5 before it reveals the preimage, and the maker claims with it
+   by Step 6. If the maker never locks, the taker reveals nothing, and its lock goes back at its timeout.
 
 ## Timeout Safety
 
@@ -287,9 +394,10 @@ Wallets can compare multiple couriers and select based on fee, liquidity, or cov
 ## Security Considerations
 
 - **No counterparty risk**: the HTLC/PTLC pattern ensures atomicity. Either both transfers complete (witness revealed) or both time out. Neither party can steal funds. For PTLC, the courier MUST keep the blinding scalar `t` secret — disclosing it would let the wallet derive `s + t` from its own knowledge of `s` and front-run the courier on Leg 1.
+- **Who locks first**: whoever holds the preimage. A swap between two depositors (one holds the preimage, the other sells) is a route in which the seller is the courier: the seller MUST see the buyer's lock on its verified chain before it locks, or the buyer claims the seller's lock and never makes its own.
 - **Timeout ordering**: the courier MUST set outbound timeout earlier than inbound. Violating this allows the wallet to claim outbound funds while the inbound lock expires, draining the courier.
 - **Pending route expiry**: routes expire after 10 minutes to prevent hash collision attacks where a stale pending route redirects a legitimate transfer.
-- **Courier liveness**: if the courier goes offline after locking outbound funds, the wallet can still complete by revealing the preimage. The courier's inbound lock will time out and funds return to the wallet.
+- **Courier liveness**: if the courier goes offline after locking outbound funds, the wallet can still complete by revealing the preimage. The courier has until the inbound lock's timeout to come back and claim; past it the inbound funds may return to the wallet, at the courier's cost.
 
 ## Related DEPs
 
