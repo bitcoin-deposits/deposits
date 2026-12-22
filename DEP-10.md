@@ -32,6 +32,15 @@ The request is `cosign_offer` with `offer_id`, `deposit_id` (hex), `operator_id`
 request's fields and, once there is a quorum, `cosigner_pubkey`, `cosigner_ledger_hash` and
 `cosign_signature`.
 
+*Not past the quorum's term* (ruled 2026-12-22, decision 35). A member MUST refuse `cosign_offer` when the
+height it knows (its own chain backend's tip) is at or past the ledger's `quorum_expiry`. Past it, no credit
+of a payment to the offer can be cosigned (DEP-05 §Lifecycle: value-moving operations are uncosignable until
+a fresh `QuorumBegin`), so the member would vouch for a deposit the ledger cannot take; and a wallet that
+pays it sends money nobody is bound to credit. DEP-05 names updates, not offers, so this is said here. The
+rule binds the signer, never a judge: an offer cosigned past expiry is still the operator's offer, and still
+evidence against it (DEP-06). A ledger with no `quorum_expiry` (no quorum yet) has no such bound. Vector:
+`offer_past_expiry.json`.
+
 *Whose signature.* The operator's is by the key that operates the ledger, the one its chain ends with
 (DEP-02, DEP-03): no delegate (DEP-04) can make an offer. A leaked delegate key can answer wallets and
 ask members, and so withhold or repeat an offer the operator did make; it cannot make one a member
