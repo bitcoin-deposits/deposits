@@ -207,10 +207,15 @@ The request is public, and so is its hash. A courier:
 - MUST answer a repeated request in the same terms with the same route (for PTLC, the same `T`);
 - MUST refuse a request that names a hash it already has a route for in any other terms, or whose route
   has run: the first would redirect somebody else's payment, the second would be opened with a preimage
-  that is public;
+  that is public. It remembers a hash it has paid for as long as members may refuse its second leg to it
+  (DEP-09 §"One lock for a hash"), so that a sender hears it before it locks leg 1: deposits-rust and
+  cl-deposits keep a finished route for 28 days;
 - SHOULD refuse a route it cannot pay now, and one whose destination operator's transfer fee exceeds
   its own;
 - MUST have the route in durable storage before it answers.
+
+Somebody who reads a request can ask for the same hash first. The sender is then refused before it has
+locked anything, and asks again with a new secret.
 
 ## Transfer Execution
 
