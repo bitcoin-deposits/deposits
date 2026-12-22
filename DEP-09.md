@@ -31,6 +31,8 @@ The recipient (or anyone who can satisfy the completion_script) provides a `Tran
 - **transfer_id**: matches the lock
 - **script_witness**: satisfies the `completion_script` from the lock
 
+**At the lock.** The `completion_script` must be a valid descriptor (DEP-16 §Descriptor validity, rules 1 to 6, 8 and 9): an operator does not propose, and a member refuses to cosign, a `TransferLock` whose script is not. This is a refusal, not a fraud ground.
+
 **Enforcement.** Verifiers (cosigners and replayers) evaluate `script_witness` against the lock's `completion_script`, any dep-16 descriptor, through the dep-16 evaluator. The stack is bound as DEP-16 §The stack says. A signature in it signs the release: the operation `transfer_release` with the one argument `transfer_id`, the deposit id being the transfer's id too, nonce 0 and expiry 2³²−1. Of the ledger's state a completion script may read only the height; any other reading can't be evaluated, and authorizes nothing. A `TransferComplete` whose witness fails evaluation is non-conforming; cosigners refuse it and replayers flag it. This is a hard validity rule — a release with a wrong preimage or scalar cannot commit.
 
 A `TransferComplete` naming no pending transfer is likewise non-conforming (a second completion of the same transfer included). No depositor signs these settlements, so these rules are what stops the operator deciding them alone: every member and replica checks them.
