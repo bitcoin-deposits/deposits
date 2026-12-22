@@ -983,7 +983,7 @@ recovery spend spend its output 0 at its value, the recovery voters attest a cla
 for the reveals, DEP-06 Phase 3–4), so nothing is signed per rung but the confiscation itself.
 
 **Signing.** A recovery voter signs a confiscation only for a dispute it holds (its own
-`DisputeEnter`), after the arm window closes, and only as the byte-identical rebuild (above). It counts
+`DisputeEnter`, armed or not: ruling 50; vector `confiscation_unarmed_voter.json`), after the arm window closes, and only as the byte-identical rebuild (above). It counts
 the window from the entries it holds, and not as closed before its own entry's window has passed: an
 entry's signer chooses its date, so a backdated one would close it early (it may sign two blocks before
 the close, for a builder a block or two ahead of it). A builder's own wait does not stand in for this:
