@@ -208,7 +208,7 @@ operators may impose additional operational limits — maximum descriptor size, 
 
 ### descriptor validity
 
-a descriptor enters a ledger in a `DepositOpen` (`descriptor`) or a `DepositKeyRotate` (`new_descriptor`), and as a `TransferLock`'s `completion_script` (dep-09). before an operator proposes any of them and before a member cosigns it, both check that the text is a **valid descriptor** (for a completion script, rules 1 to 6, 8 and 9: rule 7's size cap is the deposit descriptor's). the two implementations have different parsers, so the rule is lexical and exact; the shared vector `descriptor_validity.json` (110 cases) pins it.
+a descriptor enters a ledger in a `DepositOpen` (`descriptor`) or a `DepositKeyRotate` (`new_descriptor`), and as a `TransferLock`'s `completion_script` (dep-09). before an operator proposes any of them and before a member cosigns it, both check that the text is a **valid descriptor** (for a completion script, rules 1 to 6, 8 and 9: rule 7's size cap is the deposit descriptor's). the two implementations have different parsers, so the rule is lexical and exact; the shared vector `descriptor_validity.json` (367 cases) pins it.
 
 a descriptor is valid iff all of the following hold.
 
@@ -218,7 +218,7 @@ a descriptor is valid iff all of the following hold.
    - `-` is only the sign of an integer: it must be followed by a digit, and the integer is `-` and the digits after it (in `-12ab`, `-12` is an integer and `ab` a separate word).
    - an integer must lie in `[-2^127, 2^127 - 1]`.
    - any other character is an error.
-3. **keys.** a key literal is a word of exactly 66 hex digits (either case) naming a 33-byte compressed secp256k1 point: prefix `02` or `03`, and `x` on the curve. every word of 66 hex digits must be one. a word of 130 hex digits (an uncompressed key) makes the descriptor invalid. x-only keys are not key literals in v1, including `tr`'s internal key (dep-17 open question on key serialization).
+3. **keys.** a key literal is a word of exactly 66 hex digits (either case) naming a 33-byte compressed secp256k1 point: prefix `02` or `03`, and `x` on the curve. every word of 66 hex digits must be one. a word of 130 hex digits (an uncompressed key) makes the descriptor invalid; evaluated anyway (a script recorded before validity reached it), such a word is no key: a name in a value, which no binding resolves, and bytes in a `with(...)` literal, so `or(pk(04…), true)` authorizes nothing (the implementations had read it as a key in one and a name in the other, 2026-12-22). x-only keys are not key literals in v1, including `tr`'s internal key (dep-17 open question on key serialization).
 4. **grammar.** the tokens form one descriptor of §descriptor structure and nothing follows it. the surface details that matter:
    - `and(...)` and `or(...)` may be empty;
    - `thresh(k, ...)`, `multi(k, ...)` and `pk_threshold(k, ...)` take an integer `k`;
