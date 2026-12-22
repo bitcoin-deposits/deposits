@@ -185,6 +185,29 @@ SHOULD ask for everyone else's as well, since anyone may have published the accu
 cut short, or any friend of the accused could hold off every verdict. (Found 2026-12-17: a member
 that was away when another entered reported it, and a judge that was away accepted that.)
 
+**The window is the judge's own (2026-12-17; proposed decision 47).** That the accused saw the disclosure is
+what the proof says: it cosigned an update dated after a height the discloser signed. An operator that signs a
+second update beside an old one and shows it to one member, which signs a `DisputeEnter` on it dated back and
+shows nobody, convicted every other member of the quorum of sitting it out, one that disputed the moment it heard
+included. So a verifier that finds nothing else wrong with a dereliction proof has no verdict on it before a block
+`T` of its own chain, as for a lapsed vault-spend proof (DEP-06 §Spend challenge, "The window is the judge's
+own"):
+
+- it publishes the original proof (Kind 9101) and the disclosure (Kind 9100) as soon as it has got that far,
+  and `T` is its tip then plus the accused's window above (its own `dispute_response_blocks`, longer for an
+  uncredited migration). If it could publish them nowhere, no window has begun, and it tries again;
+- there is one `T` for an accused member and an original proof, whichever copy of the dereliction proof, or
+  whichever disclosure, brought it up: set once and kept across a restart;
+- meanwhile it MUST NOT enter a dispute, arm or sign a confiscation on the dereliction proof.
+
+At `T` it asks again who acted and judges the proof afresh. A `DisputeEnter` or `DisputeArmed` of the accused in
+the dispute answers it **at whatever height it was signed**, as long as no confiscation of the accused's vault has
+confirmed: judges that heard of the proof at different blocks then reach the same verdict, and one that has
+entered already sees its dispute come to nothing. A member that is accused of not disputing SHOULD send again
+what it signed in that dispute, since an accusation is how it learns that its entry was lost, and if it signed
+nothing, judge the original proof then. A truly idle member that disputes once accused is cleared: that is the
+price of judges that agree. Vector: `answer_by.json`, whose cases hold for this window as for the spend's.
+
 **Scope.** A derelict member is slashed on every ledger it operates, as contagion slashes a
 signer (§5): one proof per ledger, each presented on and verified by that ledger's own quorum,
 which confiscates that vault. Dereliction is the same breach of duty wherever the member's
