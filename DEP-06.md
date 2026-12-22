@@ -461,6 +461,15 @@ counts. One without the tag, or with a wrong one, is worth the same once the sec
 signer that tags its answers right never depends on that. Each part of an answer sent in parts is an answer
 and carries the tag. Vector: `challenge_answer_tags.json`.
 
+**A relay that is gone.** A judge reads the relays that are there and acts on what they give. But an answer that only a relay now gone holds is not seen, and that nobody answered, or that a member did not enter a dispute, is known only where every relay has been asked. So a verdict that rests on somebody's silence (a lapsed challenge; a `DisputeDereliction`), whether the node is about to publish it, accept it or judge it as the ground of an entry, is no verdict while one of the relays the node is set to use is not connected. The node MUST say which relay it waits for. It does not wait for good, or one dead relay would protect every thief. With `P` half (rounded down) of the fewest `dispute_response_blocks` the node has declared on any ledger it is a member of, at most 144 and 144 where it declared none:
+
+- it waits for a relay that has been gone for fewer than `P` blocks, and not for one that has been gone longer;
+- it waits with one verdict for fewer than `P` blocks in all, counted from its first judgement of it, whichever relays come and go meanwhile.
+
+Both are counted in blocks by the node's own tip, and kept across a restart. After that the verdict is reached on what the others give. Since the node's own time to enter a dispute is at least `2P`, at least half of it is left then. A node SHOULD try a relay that was not there when it started again at intervals, and say which one has been gone for longer than `P`. A relay that is connected and does not finish a read is the case above, not this one. Vector: `relays_gone.json`.
+
+**A challenge nobody could hear.** The window of a challenge is the time others have to answer it. A judge that published one SHOULD NOT prove its lapse before `w` blocks have passed since a relay confirmed the challenge to it (DEP-04 §What is sent once).
+
 **A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
 accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
 away too, whatever a stranger heaps on top of them.
