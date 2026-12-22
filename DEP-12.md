@@ -47,14 +47,42 @@ of it is a ground for conviction, and the wire is unchanged), only what an hones
    ledger, as one it would cosign. A request served meanwhile, or no longer servable as it stands (an expiry passed,
    a nonce taken, a balance spent), is refused with the reason: `EmbedNotConforming`. The wallet signs a fresh one.
 4. **Once** per `request_hash` (`EmbedAgain`, naming the sequence it is at).
-5. **Budgets**, counted from the member's own chain (and, for the second, a record of which deposit each embed was
-   for that it keeps on disk), so that a restart does not reset them: at most 2 embeds for one source deposit and 24
-   about one target ledger in any 144 blocks. A refusal names the block from which there is room
-   (`EmbedBudget: ... room from block H`, vector `request_budgets.json`); the wallet asks the next member, whose
-   budget is its own.
+5. **Servable through the response window**: the operation's `expiry` (for a `transfer_complete`, its lock's
+   `timeout_height`) is at least the member's tip plus the target ledger's `service_response_blocks` as its seated
+   members declared them (DEP-05; 72 if none did). A request that lapses sooner can be left to lapse unserved, and
+   nothing would be owed for it. Else: `EmbedExpiry`, naming both blocks; the wallet signs a fresh one.
+6. **Budgets**, counted from the member's own chain, a Batch's inner operations included (and a record of which
+   deposit each embed was for, written and synced to disk before the embed is made), so that a restart does not
+   reset them: at most 2 embeds for one source deposit in any 144 blocks. A refusal names the block from which there
+   is room (`EmbedBudget: ... room from block H`, vector `request_budgets.json`). There is no budget per target
+   ledger: one shared by its depositors is a pool its operator fills with requests of its own and so switches the
+   feature off for the depositor it censors (review of 2026-12-22: twelve sock deposits of 1 sat filled every
+   member's 24 and refilled them first the next window).
+7. **The floor**: the source deposit held at least 1,000 sats (the member's to set) at every look the member took
+   at it over the last 144 blocks. A member looks at every deposit of every ledger it cosigns at its tip, once a
+   watch pass and again when asked to embed, and keeps on disk, with the floor, the height from which each held it
+   (vector `embed_policy.json`, `aged_since` and `aged`). A look is a sample: the same sats are at one deposit at a
+   time, so the deposits that held the floor through a window are funded by capital held that long, and the same
+   1,000 sats moved from deposit to deposit age none of them. Else: `EmbedFloor`, naming the floor and, when the
+   deposit holds it now, the block from which it will be old enough. A member that has just joined a quorum looks
+   for a window before it embeds anything of its ledger.
+8. **The ceiling**: the member's embeds stay at most 10% of its updates over the last 1,008 blocks, counting the one
+   asked for (vector `embed_policy.json`, `ceiling`), except that a deposit's first embed of the 144 blocks is never
+   refused for it. Else: `EmbedCeiling`. A depositor's first embed is therefore never crowded out: what refuses it
+   is its own deposit's history (the floor, its 2) or the request's (served, lapsing, embedded already).
 
-An honest wallet needs a handful of embeds a day on a ledger, even when its operator censors many depositors. Against
-the cap, 24 a day is 8,760 updates a year per ledger a member cosigns.
+The wallet asks the next member on `EmbedBudget`, `EmbedCeiling` or `EmbedNotOurs`, whose budgets are its own.
+
+**What this bounds, and what it does not.** An honest depositor needs a handful of embeds a day. What bounds the
+growth of a member's ledger is the capital whoever asks holds, not any count: with every deposit's first embed of a
+window exempt from the ceiling, an operator holding capital aged on its own ledger buys one embed a window for every
+1,000 sats of it, at every member. One BTC so held is 100,000 updates a day on each member's ledger (about 36.5
+million a year), and the operator must keep that BTC as reserves the whole time (DEP-02 §Reserve sufficiency).
+Nothing else makes this cost the operator more than its capital's time: a request left unserved past the response
+window convicts no one today (no proof type carries DEP-12's censorship proof, below), and an operator can drain a
+sock's balance with a second request of its own before the deadline, so even such a proof would not reach it. Which
+of a censorship proof type, an embedding fee (§Pricing) or a member's refusal to consent to that operator's next
+rotation makes it cost more is open (cl-deposits docs/ADVERSARIAL.md, decision 55).
 
 ### Step 3: Clock Starts
 
