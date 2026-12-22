@@ -171,6 +171,23 @@ this is dep-16's `Operation::signing_message` (more precisely, its digest): `pk(
 
 **optional args are present only when set.** an arg that an operation omits does not appear in the `args` list — it is not encoded as a zero or a null. this keeps the encoding canonical (one valid form) and lets a field be added to an operation without breaking existing signatures: an instance that doesn't carry the new field produces the byte-identical preimage it did before the field existed. for example, the operator fee budget on an outbound Lightning pay (`InvoiceLock.fee`, DEP-02 tag 221) appears as a `fee` arg on the `spend` op only when the depositor funds one; a legacy amount-only lock omits it and verifies exactly as it did pre-fee. since `args` is sorted by name and decoders reject trailing bytes, the presence or absence of an optional arg is itself committed to — an adversary cannot strip or inject one without invalidating the signature.
 
+### operations on a ledger
+
+what a descriptor is asked to authorize, for each ledger operation a depositor signs, and for the two judgements that are not ledger operations. `deposit_id` is the 16-byte id zero-padded to 32 bytes; byte strings are `bytes`, amounts and heights `int`, the rest `symbol`.
+
+| on the ledger | `deposit_id` | `op_type` | `args` |
+|---|---|---|---|
+| `InvoiceLock` | `deposit_id` | `spend` | `amount`, `kind` = `invoice`, `payment_id`; `fee` when present |
+| `OnchainLock` | `deposit_id` | `spend` | `amount`, `destination` (the address text), `fee` (`fee_sats`), `kind` = `onchain`, `withdrawal_id` |
+| `TransferLock` | `source_deposit_id` | `spend` | `amount`, `completion_script` (text), `destination_deposit_id`, `fee`, `kind` = `transfer`, `timeout_height`, `transfer_id`, `transfer_nonce` |
+| `ExitRequest` | `deposit_id` | `spend` | `amount`, `destination` (`exit_address`), `kind` = `exit`; `expires_at_height` when present (dep-20 §3) |
+| `ExitCancel` | `deposit_id` | `spend` | `exit_request_id`, `kind` = `exit_cancel` |
+| `DepositKeyRotate` | `deposit_id` | `update` | `new_descriptor_source` (the new descriptor's text), `sub_op` = `replace` |
+| a receive (dep-08 §receive authorization) | the destination's | `receive` | `transfer_id` for an incoming transfer; none for an offer or an invoice |
+| `TransferComplete`, under the lock's `completion_script` | `transfer_id` | `transfer_release` | `transfer_id`; nonce 0, expiry `u32::MAX` |
+
+no ledger operation is presented as dep-16's `accept`, `insert`, `replace`, `delete` or `update_metadata`: a rotation replaces the whole descriptor and is `update`, so a descriptor that dispatches on `operation_type()` names `update` (and may read `operation_arg(sub_op)`) to govern it. vector: `witness_binding.json`, the rotation cases.
+
 ### nonce and expiry
 
 `nonce` and `expiry` are replay protection enforced by the **protocol**, not by the descriptor's predicates:

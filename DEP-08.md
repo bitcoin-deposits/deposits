@@ -52,16 +52,43 @@ The message hash varies by operation:
 - **Transfer lock**: `transfer_lock_signing_message(nonce, src, dst, amount, fee, script, timeout)`
 - **Withdrawal**: `withdrawal_signing_message(nonce, deposit_id, address, amount, fee)`
 - **Key rotation**: `SHA256(new_descriptor)`
-- **Receive authorization**: the `transfer_id` (for transfers) or zero-padded `deposit_id` (for offers/invoices)
+- **Receive authorization**: the DEP-17 operation `receive` of the zero-padded `deposit_id`, with the argument `transfer_id` for a transfer (§Receive Authorization)
 
 ## Receive Authorization
 
 When `receive_requires_sig` is true, the operator must verify a witness from the destination deposit's descriptor before:
-- Creating an on-chain funding offer
-- Creating a lightning invoice
-- Accepting an incoming transfer
+- Creating an on-chain funding offer (`make_offer`)
+- Creating a lightning invoice (`make_invoice`)
+- Accepting an incoming transfer (a `transfer_lock` whose `destination_deposit_id` is the deposit)
 
-This prevents unsolicited crediting and gives the deposit owner control over what enters the account.
+This prevents unsolicited crediting and gives the deposit owner control over what enters the account. An operator's `deposit_open` keeps the `receive_requires_sig` the request asks for (JSON `true`; absent or anything else is false).
+
+**The witness.** The request carries it as `receive_witness`, a JSON object:
+
+```
+{ "nonce": u64, "expiry": u32, "signatures": { "<33-byte compressed key, hex>": "<64-byte compact ECDSA signature, hex>", … } }
+```
+
+Each signature is over the DEP-17 `operation_sighash` of the operation
+
+```
+deposit_id = the deposit's id, zero-padded to 32 bytes
+op_type    = receive
+args       = (transfer_id, bytes) for an incoming transfer; none for an offer or an invoice
+nonce, expiry as in the witness
+```
+
+The operator refuses the request when the witness is missing, is not of that shape (a key that is not 33 bytes or not a point, a signature that is not 64 bytes, a field of the wrong type; fields it does not name are ignored), has `expiry` below the operator's tip, or does not satisfy the deposit's descriptor, evaluated (DEP-16) on that operation with those signatures as a keyed witness and reading the deposit as it stands at the tip. A signature for one transfer does not admit another, and one for an offer or invoice admits no transfer. Vector: `receive_witness.json`.
+
+**An operator's rule.** No member sees the witness: it is not part of any ledger operation, so a member cosigns a credit to a flagged deposit without one, and no judge convicts an operator that credited without one. The flag is the depositor's instruction to its operator, and protects it only as far as that operator keeps it.
+
+**What the flag cannot stop.** It gates the requests above, not credits that need no request. These arrive whatever the flag, including after the ledger changes hands (a lottery winner or new custodian refuses new requests, but honours what its predecessor authorized):
+- an on-chain payment to the address of an offer made before (the offer was authorized when it was made);
+- the `TransferComplete` of a transfer locked before;
+- the `InvoiceCredit` of an invoice issued before;
+- a `MigrationCredit`, which is the depositor's own money arriving from another ledger, and the migration's premium it credits to the receiver's deposit.
+
+**A migration loses the flag.** A dormancy migration (DEP-20 §8.3) opens each migrated deposit that is new on the receiving ledger without `receive_requires_sig`: the manifest (`migration_manifest`, type 316) has no place for it. No operation sets the flag on a deposit that exists, so a migrated deposit takes credits on request ever after; a depositor who relies on the flag must move its money to a deposit opened with it, and a wallet that sees its deposit in a `MigrationCredit` should tell it so. (Whether the manifest should carry the flag is open, a wire-format change.)
 
 ## Access Control
 
