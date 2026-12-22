@@ -206,7 +206,8 @@ confirmed: judges that heard of the proof at different blocks then reach the sam
 entered already sees its dispute come to nothing. A member that is accused of not disputing SHOULD send again
 what it signed in that dispute, since an accusation is how it learns that its entry was lost, and if it signed
 nothing, judge the original proof then. A truly idle member that disputes once accused is cleared: that is the
-price of judges that agree. Vector: `answer_by.json`, whose cases hold for this window as for the spend's.
+price of judges that agree. Vectors: `answer_by.json`, whose cases hold for this window as for the spend's, and
+`dereliction_late.json`, read beside `dereliction.json`.
 
 **Scope.** A derelict member is slashed on every ledger it operates, as contagion slashes a
 signer (§5): one proof per ledger, each presented on and verified by that ledger's own quorum,
