@@ -439,8 +439,12 @@ signer of an honest rotation whose `QuorumBegin` the judges had not seen. So a v
 wrong with a lapsed proof has no verdict on it before a block `T` of its own chain:
 
 - it challenged the spend itself: `T` is the end of its own challenge's window (`start + w`, above);
-- otherwise it publishes the challenge the proof carries (Kind 9111) as soon as it has got that far, and `T` is
-  its tip then plus `w`. If it could publish it nowhere, no window has begun, and it tries again.
+- otherwise, as soon as it has got that far, it challenges the spend itself as above: it appends a
+  `QuorumChallenge` to a ledger of its own whose quorum is active, cosigned, and publishes it (Kind 9111). `T` is
+  that update's `block_height` plus `w` (decision 45, as ruled). If it could not record or publish it, no window
+  has begun, and it tries again;
+- a verifier that operates no ledger with an active quorum publishes the challenge the proof carries instead, and
+  `T` is its tip then plus `w`. It can judge, but signs no confiscation on the proof (DEP-03 §Grounded arms).
 
 At `T` it reads the answers again and judges the proof afresh. There is one `T` for a spend, whichever proof,
 challenge or accused signer brought it up, set once and kept across a restart: neither a copy nor another
@@ -450,6 +454,11 @@ ground it cannot judge yet (DEP-03 §Grounded arms). Judges that heard of a spen
 `T` at different blocks and the same verdict; one that comes later joins the dispute then. A theft costs its
 signers their vaults one window later at the judges that had not challenged it themselves. Whoever holds the
 answer needs to do nothing new: it answers the published challenge. Vector: `answer_by.json`.
+
+**A cosigner publishes the challenge it signs (decision 48).** A member that cosigns a `QuorumChallenge` MUST
+publish it as a Spend Challenge event (Kind 9111) tagged with the spent ledger when it signs, with the
+cosign_data it signed as the event's `update` (DEP-04). Its operator could keep the final update off the relays,
+and a challenge that only its cosigners saw is no challenge the spend's signers could answer.
 
 **A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
 accused. A judge MUST ask for the answers of each key the spent ledger has seated or been operated by under
