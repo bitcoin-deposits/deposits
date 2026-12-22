@@ -88,21 +88,28 @@ of it is a ground for conviction, and the wire is unchanged), only what an hones
 The wallet asks the next member on `EmbedBudget`, `EmbedCeiling` or `EmbedNotOurs`, whose budgets are its own.
 
 **Who can cause each refusal, and at what cost** (an adversary's table; the operator O of the target ledger, a
-depositor D, a stranger S, a member M):
+depositor D, a stranger S, a member M). Checked row by row by the review of 2026-12-22 (`eb3-attack`): the rows marked
+*open* are what it showed, and what this release does not prevent.
+
+**In this release a censoring operator can keep a depositor's request from being embedded** (the open rows below), and
+an embed convicts nobody either way: no proof type carries the censorship proof below (decision 55 in cl-deposits
+docs/ADVERSARIAL.md). What the policy does keep is the cost of a stranger's growth of a member's ledger: no one embeds
+without a signed, servable request of a deposit that held the floor.
 
 | Refusal | Who can cause it for an honest depositor's request | Cost to them | What the depositor does |
 |---|---|---|---|
-| `EmbedNotOurs` | nobody: the member's own quorums | none | asks a member of the ledger's quorum |
+| `EmbedNotOurs` | O, by a rotation that seats other members | a rotation | asks a member of the ledger's new quorum |
 | `EmbedRequest` | nobody but D (a malformed request) | none | sends the signed request |
 | `EmbedNotConforming` | O, by serving it (then it is served), or by D's own later request taking its nonce or balance | O serves: what D asked | signs afresh if it still wants it |
-| `EmbedExpiry` | O, only by a window (`max_op_expiry_blocks`) under 432, which caps D's expiry; M cannot (the 288 cap) | O records a short window in its QuorumBegin, visible to all | signs with the longest expiry the window allows; escalates sooner |
+| `EmbedExpiry` | *open:* O, by recording a `max_op_expiry_blocks` under the counted terms (60 or 72 makes every request unembeddable; nothing floors that field); M cannot (the 288 cap) | a QuorumBegin its members cosign, visible to all | nothing in this release |
 | `EmbedAgain` | nobody: D's own request embedded already | none | is embedded |
-| `EmbedBudget` | nobody but D: 2 per D's deposit per window (the payee's own for a completion) | none | waits for the block named, or asks the next member |
-| `EmbedFloor` | nobody but D's deposit's history: under 1,000 sats at a look in the window (O cannot lower a deposit's balance without D's signature; it can withhold a credit, which is itself provable) | none | waits for the block named; funds the deposit |
-| `EmbedCeiling` | O with capital: its own embeds fill M's 10%, but never refuse D's deposit's first of the window | 1,000 sats aged per embed, at every member | is embedded the first time; asks the next member after |
+| `EmbedBudget` | *open:* O, with 10 msats and no aged deposit: it locks 1 msat to D twice behind its own secrets, withholds the completions and has them embedded itself; charged to D's deposit as the payee's, they spend D's 2 at every member | 2 msats | waits for the block named; nothing else in this release |
+| `EmbedFloor` | D's deposit's history: under 1,000 sats at a look in the window; and, *open (read):* O, by a `FeeCollect` (operator-signed, within the accepted cadence and cap) that pushes a deposit just above the floor under it each period, so its age resets | the fees the deposit owes | funds the deposit well above the floor |
+| `EmbedCeiling` | O with capital: its own embeds fill M's 10%; and, *open:* O's completions charged to D (the `EmbedBudget` row) take D's first of the window, so D's own is past the ceiling | 1,000 sats aged per embed, at every member; 2 msats for D's first | asks the next member; nothing else in this release |
 
-So an operator can delay a depositor's first embed of a window only by a short expiry window it records publicly, and
-cannot refuse it.
+The open rows are for a follow-up (branch `embed-rooms`: a once-only room per pending lock's completion, outside both
+parties' counts, with the floor on the payer; members refusing a QuorumBegin whose `max_op_expiry_blocks` is below the
+counted terms plus 144; the floor judged on the balance before fees), which goes with the ruling on decision 55.
 
 **What this bounds, and what it does not.** An honest depositor needs a handful of embeds a day. What bounds the
 growth of a member's ledger is the capital whoever asks holds, not any count: with every deposit's first embed of a
