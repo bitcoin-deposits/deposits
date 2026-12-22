@@ -49,8 +49,22 @@ of it is a ground for conviction, and the wire is unchanged), only what an hones
 4. **Once** per `request_hash` (`EmbedAgain`, naming the sequence it is at).
 5. **Servable through the response window**: the operation's `expiry` (for a `transfer_complete`, its lock's
    `timeout_height`) is at least the member's tip plus the target ledger's `service_response_blocks` as its seated
-   members declared them (DEP-05; 72 if none did). A request that lapses sooner can be left to lapse unserved, and
+   members declared them (DEP-05; 72 if none did), counted as at most 288 (DEP-05's cap: one member's declaration
+   is no off switch for every escalation). A request that lapses sooner can be left to lapse unserved, and
    nothing would be owed for it. Else: `EmbedExpiry`, naming both blocks; the wallet signs a fresh one.
+   *Whose request it is* decides the deposit every rule below charges (the budget, the floor, the first embed of the
+   ceiling):
+
+   | Action | Operation | Signed by, and charged to |
+   |---|---|---|
+   | `transfer_lock` | `TransferLock` | the payer: `source_deposit_id` |
+   | `transfer_complete` | `TransferComplete` | the payee: the pending lock's `destination_deposit_id` (its script witness, not the payer, completes it) |
+   | `exit_request` | `ExitRequest` | `deposit_id` |
+   | `exit_cancel` | `ExitCancel` | `deposit_id` |
+   | `pay_invoice` | `InvoiceLock` | the payer: `deposit_id` |
+
+   (Review of 2026-12-22: a completion charged to the payer let a censor's empty sock, paid by the victim, spend the
+   victim's room at every member by withholding its completions, and be paid afterwards.)
 6. **Budgets**, counted from the member's own chain, a Batch's inner operations included (and a record of which
    deposit each embed was for, written and synced to disk before the embed is made), so that a restart does not
    reset them: at most 2 embeds for one source deposit in any 144 blocks. A refusal names the block from which there
@@ -72,6 +86,23 @@ of it is a ground for conviction, and the wire is unchanged), only what an hones
    is its own deposit's history (the floor, its 2) or the request's (served, lapsing, embedded already).
 
 The wallet asks the next member on `EmbedBudget`, `EmbedCeiling` or `EmbedNotOurs`, whose budgets are its own.
+
+**Who can cause each refusal, and at what cost** (an adversary's table; the operator O of the target ledger, a
+depositor D, a stranger S, a member M):
+
+| Refusal | Who can cause it for an honest depositor's request | Cost to them | What the depositor does |
+|---|---|---|---|
+| `EmbedNotOurs` | nobody: the member's own quorums | none | asks a member of the ledger's quorum |
+| `EmbedRequest` | nobody but D (a malformed request) | none | sends the signed request |
+| `EmbedNotConforming` | O, by serving it (then it is served), or by D's own later request taking its nonce or balance | O serves: what D asked | signs afresh if it still wants it |
+| `EmbedExpiry` | O, only by a window (`max_op_expiry_blocks`) under 432, which caps D's expiry; M cannot (the 288 cap) | O records a short window in its QuorumBegin, visible to all | signs with the longest expiry the window allows; escalates sooner |
+| `EmbedAgain` | nobody: D's own request embedded already | none | is embedded |
+| `EmbedBudget` | nobody but D: 2 per D's deposit per window (the payee's own for a completion) | none | waits for the block named, or asks the next member |
+| `EmbedFloor` | nobody but D's deposit's history: under 1,000 sats at a look in the window (O cannot lower a deposit's balance without D's signature; it can withhold a credit, which is itself provable) | none | waits for the block named; funds the deposit |
+| `EmbedCeiling` | O with capital: its own embeds fill M's 10%, but never refuse D's deposit's first of the window | 1,000 sats aged per embed, at every member | is embedded the first time; asks the next member after |
+
+So an operator can delay a depositor's first embed of a window only by a short expiry window it records publicly, and
+cannot refuse it.
 
 **What this bounds, and what it does not.** An honest depositor needs a handful of embeds a day. What bounds the
 growth of a member's ledger is the capital whoever asks holds, not any count: with every deposit's first embed of a

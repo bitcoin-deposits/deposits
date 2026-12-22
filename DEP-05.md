@@ -54,7 +54,7 @@ Members also specify timing parameters that govern protocol obligations (see DEP
 
 - **dispute_response_blocks**: blocks before a member must respond to embedded fraud evidence
 - **dispute_arm_blocks**: blocks after `DisputeEnter` during which members must arm for the lottery
-- **service_response_blocks**: blocks before an unprocessed signed request becomes provable censorship (the largest a seated member declared governs; 72 when no member declared one)
+- **service_response_blocks**: blocks before an unprocessed signed request becomes provable censorship (the largest a seated member declared governs; 72 when no member declared one). *Member policy:* a member does not consent to seat, or cosign a `QuorumAddMember` or `QuorumBegin` (inside a Batch too) that would seat, a member declaring more than 288 (two days), and an operator does not stage one (`ServiceTermsCap`, vector `embed_policy.json`, `service_terms`). The same u32 is every window its accused is given (the credit terms of an offer or migration, a residue's due date, the acquisition's rotation deadline, the expiry wait), so a member declaring 4,294,967,295 would give its operator forever; 288 sits well inside the default `max_op_expiry_blocks` (1008) and the expiry wallets sign (below)
 - **max_transfer_timeout_blocks**: maximum `timeout_height` distance for `TransferLock`
 - **inactivity_blocks**: blocks without a co-signed update before a majority may attest inactivity (DEP-19)
 - **cosign_response_blocks**: blocks to co-sign or refuse a visible proposal (DEP-19 §9)
@@ -366,7 +366,10 @@ The operator records it when it forms or rotates a quorum; it governs until the 
   operation carries, as before.
 
 A wallet signs an `expiry` within the window of the quorum it is addressing; its default is its
-chain tip plus 144 blocks, capped at that window. The height is the one DEP-17's expiry rule
+chain tip plus 432 blocks (a day to escalate it in, then the 288 a member's embed check counts at
+most for the response window, DEP-12 §What a member embeds), capped at that window. Under a window
+shorter than that, an escalated request may lapse inside the response window and be refused
+`EmbedExpiry`, which names both blocks. The height is the one DEP-17's expiry rule
 reads: the carrying update's `block_height`, which DEP-02 §Block height and hash bounds to the
 operator's tip. Vector: `cosign_expiry_window.json` (the decision); the TLV encoding is in
 `quorum_begin_expiry_window.json`.
