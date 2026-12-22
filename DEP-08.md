@@ -98,6 +98,17 @@ Wallets can recover deposits from relays using only their seed. The procedure:
 
 This allows wallet restoration from seed alone, without requiring a remote state backup.
 
+## Balance Query
+
+`balance_query` names a deposit by its `deposit_id`; the answer gives `balance_msats`, `locked_msats` and `block_height`. Two more fields, both optional, say where the ledger is at that moment:
+
+| Field | Meaning |
+|---|---|
+| `sequence` | the sequence number of the ledger's newest update |
+| `chain_hash` | that update's chain hash, hex |
+
+A wallet compares them with the chain it verified: if the chain does not have that update, the relays it asked are behind, and the wallet does not sign a payment on it (DEP-04 §Trying again). An answer without them is accepted; the wallet then compares the two balances instead. To be sure that the answer is not an earlier one, the wallet puts a random `ask` into the parameters, which makes the request a new event; the operator ignores it. The answer is the operator's signed word to one client, and convicts nobody.
+
 ## Related DEPs
 
 - [DEP-02](DEP-02.md): Wire format (DepositOpen, DepositClose, DepositKeyRotate fields)

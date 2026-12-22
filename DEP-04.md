@@ -13,6 +13,34 @@ The protocol uses two types of relays:
 
 Wallets connect to both: operator relays for requests, ledger relays for reading history and advertisements.
 
+### A ledger's updates on its relays
+
+A reader without a replica stops at the first update it cannot get, whatever comes after it (DEP-02 §Co-signing, A reader without a replica). Whoever operates a ledger is therefore answerable for its relays having all of it:
+
+- An update is published to a relay once that relay has said so (the `OK` of NIP-01). Until then the operator SHOULD keep it and send the same event again, after growing waits. The same event, because a relay that had it after all then still has it once.
+- The operator SHOULD compare its ledgers with what each of its relays holds, when it starts and again from time to time, and publish what is missing: every update of the ledger's chain, those from before it took the ledger over too. Only the operator does, or every member would add a copy.
+- An update is missing from a relay only if the relay finished an answer (its `EOSE`) without it. An answer that was cut short, a subscription the relay closed, and one with as many events as the relay gives at most, say nothing about what is not in them.
+- A reader that holds updates from past a gap SHOULD say that the ledger goes on and which sequences are missing. Only an update by the ledger's operator, or one cosigned by a majority of its quorum, says so: one member can sign anything at any sequence. What it sees before the gap is the ledger's, but whether a lock pending there still is, or something it does not see is there, is not known, and it MUST NOT pay against either. It SHOULD ask for the missing sequences by their `n` tag, not for the whole ledger again.
+
+### What is sent once
+
+Nobody finds a proof, a challenge, an answer, a reveal or an entry into a dispute missing, and somebody may be convicted for want of it: a member whose `DisputeEnter` one relay refused once was proven derelict (found 2026-12-17). Whoever publishes one:
+
+- SHOULD keep it until each of its relays has confirmed it, also one that is not connected, and across a restart, and send it again after growing waits, at most 5 minutes for what has a deadline. It writes it down before it first sends it.
+- SHOULD send what has a deadline before what has none, and both before ordinary updates waiting for the same relay.
+- SHOULD date it anew when it is sent again more than 5 minutes after its date, or a reader that asks for what came since it last read does not find it. A Challenge Answer keeps its date: it is asked for by key and spend.
+- SHOULD NOT publish the same content to a relay while an event that says the same still waits for it.
+
+| Kind | Deadline | Until when it is sent again |
+|---|---|---|
+| 9100 `DisputeEnter`, `DisputeArmed` | yes | until confirmed: however late, it rebuts a `DisputeDereliction` |
+| 9101 Fraud Proof | no | until confirmed; a `QuorumExpired` one until the quorum is renewed |
+| 9103 Dispute, 9104 Recovery Agreement | no | until confirmed |
+| 9106 Custody Lottery Reveal | yes | until the publisher's part in the lottery is over |
+| 9107 Rotation Transaction | no | until the transaction is in a block, or a later `QuorumBegin` follows |
+| 9111 Spend Challenge | yes | until the spend is settled |
+| 9112 Challenge Answer, arm manifest | yes | until confirmed: however late, it excuses; a manifest is published again whenever a relay no longer has it (DEP-03 §Arm manifests) |
+
 ## Event Kinds
 
 ### Ledger Protocol (operator ↔ wallet, operator ↔ operator)
@@ -26,7 +54,7 @@ Wallets connect to both: operator relays for requests, ledger relays for reading
 | 9110 | Dormancy Offer | Durable | deposits-node | A dormancy bucket offered to a receiver (JSON, DEP-20 §8.3): `{ledger_id, manifest, manifest_hash, total_msats, premium_msats}` |
 | 9107 | Rotation Transaction | Durable | deposits-node | One signed rung of the rotation a `QuorumBegin` names: `{ledger_id, sequence, rung, tx}` (JSON, see DEP-03 §Rotation ordering, §Fee ladder) |
 | 9111 | Spend Challenge | Durable | deposits-node | A `QuorumChallenge` update, tagged `l` = the challenged (spent) ledger: `{challenged_ledger_id, txid, anchor, update}` (JSON; `update` the challenger's signed update, base64 TLV; DEP-06 §Spend challenge) |
-| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge). An arm manifest adds `round` and `arms`, `[{armer, seq, digest}]` (DEP-03 §Arm manifests). Signed by the publisher's operator key |
+| 9112 | Challenge Answer | Durable | deposits-node | An answer to a spend challenge, tagged `l` = the spent ledger and `x` = the spend's `txid`: `{challenged_ledger_id, txid, anchor, updates}` (JSON; `updates` the answering signed updates, base64 TLV; DEP-06 §Spend challenge). An arm manifest adds `round` and `arms`, `[{armer, seq, digest}]` (DEP-03 §Arm manifests). Signed by the publisher's operator key |
 | 9108 | Update Proposal | Durable | deposits-node | An operator's signed proposal of an update, before cosigning (DEP-19) |
 | 9109 | Cosign Refusal | Durable | deposits-node | A signed refusal over a proposal hash (DEP-19) |
 | 9113 | Identity Handoff | Durable | signer | An enclave-held identity moving to a new image (DEP-21 §8, draft) |
@@ -43,6 +71,7 @@ Wallets connect to both: operator relays for requests, ledger relays for reading
 | 39100 | Advertisement | Replaceable | deposits-node | Operator terms, fees, reserves (JSON, NIP-33, `d`=ledger ID) |
 | 39101 | Price Oracle | Replaceable | deposits-node | BTC/USD price (JSON, NIP-33, `d`=`btcusd`) |
 | 39102 | Courier Advertisement | Replaceable | deposits-node | Cross-ledger routing capacity and fees (JSON, NIP-33, see DEP-13) |
+| 39103 | Swap Advertisement | Replaceable | any deposit holder | An offer to swap a deposit for one on another ledger (JSON, NIP-33, see DEP-13, proposed) |
 | 39104 | Bridge Advertisement | Replaceable | any deposit holder with an LN node | Lightning ↔ ledger bridging capacity and fees (JSON, NIP-33, see DEP-10) |
 | 39106 | Image Endorsement | Replaceable | trust root | A trust root's endorsement of a signer measurement (DEP-21 §3, draft) |
 
@@ -134,7 +163,7 @@ A request delivered twice, or retried, carrying an operation the operator has al
 Operators publish NIP-33 replaceable events advertising their terms. The `d` tag is the ledger_id, ensuring only the latest advertisement per ledger is retained. Content includes:
 
 - `operator_pubkey` — the operator's protocol-level secp256k1 pubkey (33-byte compressed hex). This is the trust anchor: slashing, ledger updates' `operator_signature`, and on-chain custody all flow from this identity. Wallets MUST verify the advertisement's outer Nostr event signature against this key.
-- `delegate_pubkey` — *(optional, since 2026-05)* the daemon's per-host **delegate Nostr key** (33-byte compressed hex). When non-empty, this is the pubkey wallets address Nostr-layer messaging to (NIP-04 DM recipient, Kind 9100 event author). The operator's protocol-level key never leaves the signer; the delegate handles everything else. Empty (`""`) on advertisements published by daemons that haven't been moved off the "operator key for everything" model — wallets MUST then fall back to `operator_pubkey` for messaging. See §Operator → Delegate Delegation below.
+- `delegate_pubkey` — *(optional, since 2026-05)* the daemon's per-host **delegate Nostr key** (33-byte compressed hex). When non-empty, this is the pubkey wallets address Nostr-layer messaging to (NIP-04 DM recipient). The operator's protocol-level key never leaves the signer; the delegate handles everything else. Empty (`""`) on advertisements published by daemons that haven't been moved off the "operator key for everything" model — wallets MUST then fall back to `operator_pubkey` for messaging. See §Operator → Delegate Delegation below.
 - Reserves amount (the deposit-capacity portion of the on-chain UTXO)
 - Collateral amount (the security-bond portion; mirrors `collateral_amount_msats` from the ledger's most recent `LedgerOpen` / `QuorumBegin`)
 - Fee schedules (periodic and transfer)
@@ -225,7 +254,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 
 **The operator key** (`operator_pubkey`) is the trust anchor. It signs:
 - The advertisement's outer Nostr event signature (Kind 39100)
-- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content)
+- The `operator_signature` inside every `SignedLedgerUpdate` (Kind 9100 content), and the outer Nostr event signature of the node's own updates, challenge answers and arm manifests (Kind 9112; §Wallet trust path, step 1)
 - Cosignatures on other operators' ledgers (when this operator is a quorum member)
 - Invoice cosignatures (the operator's half of a co-signed BOLT11 attestation)
 - DEP-04 subkey attestations
@@ -233,7 +262,7 @@ A two-key model separates the operator's *protocol-level identity* from the daem
 In a deployment running `deposits-signer` (out-of-process signer holding the operator seed), this key never leaves the signer. The daemon talks to the signer over a local Unix socket and receives BIP-340 signatures back over the wire.
 
 **The delegate key** (`delegate_pubkey`) is the daemon's per-host Nostr identity. It signs:
-- Kind 9100 ledger update events (outer Nostr event signature only — the inner `operator_signature` is still signed by the operator key)
+- Kind 9100 events that carry another operator's update, when the daemon passes one on (outer Nostr event signature only)
 - All Nostr-layer DM envelopes (NIP-04 / NIP-44 encrypt + decrypt; the daemon decrypts inbound DMs to its delegate npub)
 - Gift-wrap envelopes (Kind 1059 outer)
 
@@ -255,7 +284,7 @@ Vector: `request_auth.json` (which requests a member takes from the operator onl
 
 A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operator that opened the ledger (its key, its reserves address and its genesis block) and so commits to it. To interact with that ledger:
 
-1. Build the ledger's chain from the Kind 9100 events under its tag (DEP-02 §Co-signing, A reader without a replica). Its operator is the one the chain ends with: the opener, or the custodian a `DisputeAcquire` on it names. The outer Nostr signature of a Kind 9100 event proves nothing about the ledger and need not be the operator's or its delegate's (anyone may republish an update); the update's own signatures are what is checked.
+1. Build the ledger's chain from the Kind 9100 events under its tag (DEP-02 §Co-signing, A reader without a replica). Its operator is the one the chain ends with: the opener, or the custodian a `DisputeAcquire` on it names. The outer Nostr signature of a Kind 9100 event proves nothing about the ledger and need not be the operator's or its delegate's (anyone may republish an update); the update's own signatures are what is checked. A node MUST publish the updates it signs itself, whatever their type, in events signed by its operator key all the same: a reader that a flood keeps from reading to the end asks for a member's updates by that key (DEP-19 §6, DEP-06 "A read cut short found nothing out"), and knows no other. One that published under another key before MUST publish again, once, every `DisputeEnter` and `DisputeArmed` it signed, whatever became of the dispute (nothing ends the time in which a member can be reported for sitting it out), also where it has since dropped the fork because it won the custody, and SHOULD the newest `QuorumBegin` of each ledger it operates. It need not send one beside which it signed another update of that ledger at the same sequence, or one it signed while it operated the ledger: the first proves an equivocation, and neither was ever a dispute (DEP-06 §Enter).
 2. Fetch the advertisement: `kind=39100, author=operator_pubkey, #d=<ledger_id>`, and take only one the operator's key signed. Anyone can publish an advertisement under a ledger's tag, naming any operator, delegate, fee or block height, and the newest is not the operator's.
 3. Read `delegate_pubkey` from that advertisement. If empty, the operator's key is the messaging key (legacy fallback).
 4. For NIP-04/44 DMs: encrypt to `delegate_pubkey`. Decrypt inbound DMs from the operator with `delegate_pubkey` as the sender.
@@ -381,7 +410,7 @@ For `lock_type: "ptlc"`, `payment_point` (66 hex, compressed) replaces `payment_
 }
 ```
 
-The wallet checks the amount math against the bridge's advertised schedule before handing the BOLT-11 to the payer. The bridge MUST refuse hashes it has seen before (re-using `H` across invoices would let an old on-ledger reveal settle a new HTLC).
+The wallet checks the amount math against the bridge's advertised schedule before handing the BOLT-11 to the payer. The bridge MUST refuse hashes it has seen before (re-using `H` across invoices would let an old on-ledger reveal settle a new HTLC). The same request again (the same ledger, deposit and amount) while its invoice is unpaid is no re-use: the bridge MAY answer it with the invoice it has, so that a wallet whose answer was lost can go on.
 
 **`quote_invoice`** (wallet → bridge, pay direction — DEP-10 §Pay step 1):
 
@@ -466,7 +495,7 @@ Decision rule:
 
 The `QuorumBegin` is co-signed by a quorum majority. The advertisement's `quorum_state` is the operator's own word and replaceable: wallets MUST NOT use it here.
 
-### The height a wallet goes by (PROPOSED)
+### The height a wallet goes by
 
 A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Operation expiry window), for the `timeout_height` of a lock, and for the check above. A false one does more than have a request refused. An operation whose `expiry` is far off is taken as soon as the quorum's window comes to reach it, or at once by a quorum that recorded no window; so whoever kept the request of a payment that "failed" can have it carried out months later, after the depositor has paid another way.
 
@@ -474,9 +503,33 @@ A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Op
 - **Past the floor:** an explorer or node the user configured; where there is none, the ledger's own operator, by its advertisement's `current_block` or its signed answer. Never another publisher's word, and never another ledger's operator's.
 - **Ceiling:** no `expiry` is signed past the `quorum_expiry` in force. Past that height the quorum signs nothing but a new quorum (DEP-05), so nothing is signed for the ledger either.
 - **None known:** nothing is signed. An `expiry` of `u32::MAX` is never signed.
-- **A lock to reveal against** must have a `timeout_height` at least 6 blocks past the height of the newest update of the chain that shows it. Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
 
-A request nobody answered is not a payment that failed. A wallet says whether it was paid off the verified chain, and says that it was not only when the chain shows it returned, or shows every update up to past the operation's `expiry` and not the operation.
+**A lock to reveal against.** A wallet that gives up a secret for a lock first finds the lock on the ledger's verified chain: to its own deposit, behind its own hash or point, for at least the agreed amount. The lock must still be open when the completion lands, so its `timeout_height` must be at least 6 blocks past the height the wallet goes by. Two things bound that height:
+
+- The newest update of the chain may be days old on a quiet ledger, and says only that it is *at least* that height.
+- The ledger's operator gains by a reveal that comes too late: it returns the lock and has the secret. Its word may raise the height here, never be the proof that there is time.
+
+So the wallet asks an explorer or node the user configured. Without one it may reveal only a secret it made itself within the last hour, by its own clock, since no lock for a secret is older than the secret; the `timeout_height` must then be 12 blocks past the highest height known (6 to land, 6 that members tolerate, §Block height and hash of DEP-02), and one more for every ten minutes since the secret was made. Otherwise it does not reveal, says so, and asks for an explorer. Keeping the secret costs a wait until the lock is returned; giving it up too late costs the payment.
+
+Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
+
+**A request nobody answered** is not a payment that failed. Whether it was paid, the wallet says off the verified chain. That it was not, it says in three cases:
+
+- the chain shows it returned;
+- the chain shows every update up to past the operation's `expiry`, and not the operation;
+- it is a lock that only the wallet's own secret completes, and the wallet has told nobody the secret. Nobody can take the money then, whatever becomes of the lock. The lock can still land until the operation's `expiry`, and then holds the money until its `timeout_height`: the wallet says both heights.
+
+**Trying again.** One secret opens every lock behind its hash, so a second lock for the same payment hash is a second payment, whoever asked for it. A wallet signs one only when the first has come to nothing: the chain shows it returned, or shows every update up to past its `expiry` and not the lock. An operator's or a bridge's word that the payment failed is not that. Until then a further try sends the request that was signed the first time; the ledger takes it once. The wallet therefore stores the signed request before it sends it, and when it has no record (it was restored) it looks for such a lock on the paying ledger's verified chain.
+
+- *Other terms.* A further try may need another fee, amount or route. As long as the ledger has not taken the first request, the new one takes its place: from the same deposit, with the same `nonce`, the same `expiry` and, for a transfer, the same `transfer_id`. A ledger takes one of the two, because it refuses the second operation with a nonce it has accepted (DEP-17 §nonce and expiry), and an operator that commits both, with the members that sign for it, is convicted by the two. A nonce or an expiry of its own would make it a second payment.
+- *A list that was lost, and a chain cut short.* A relay may serve a chain that ends before the first lock, and a restored wallet cannot see that. So it asks the operator how far the ledger goes (`balance_query`, DEP-08), and signs nothing new unless the chain it verified reaches there. And it takes the nonce from the payment itself, so that the same wallet signs for the same payment with the same nonce, list or no list: the first 8 bytes, big-endian, shifted right by one bit, of HMAC-SHA256 under the deposit's private key (the one of the two whose public key has an even Y) of `"deposits/wallet-nonce/v1" ‖ network ‖ 0x00 ‖ ledger_id ‖ n (u32, big-endian) ‖ pays`. `pays` is `hash <payment hash, hex>`, `withdraw <msats> <address>` or `exit <msats> <scriptPubKey, hex>`, and `n` counts from 0 to the first nonce that neither the chain nor a kept request that is still open has. The key is secret, so nobody else can tell a nonce or use it up. Vector: `wallet_nonce.json`.
+- *What has no hash.* A withdrawal or an exit for the same amount to the same address as one that is open may be the same payment or a second one, and only the user knows. The wallet refuses it, and makes another when the user says so.
+
+**A key for each ledger.** Before ruleset v10 what a deposit signs does not name the ledger. Ledgers are public, so an operation signed for one is valid on every other ledger where the same key has a deposit, and anybody can take it there. A wallet uses a key on one ledger only, and one seed or key file on one network only. One that finds a key of its own on two ledgers says so before it signs with it.
+
+**What a payment may cost.** A courier, a bridge and a maker name their own price. The wallet signs nothing that costs, with the ledger's own fee, more than the user allowed; where the user said nothing, more than 5% of the payment or 10 sats, whichever is more. Vector: `fee_limit.json`.
+
+**Advertisements.** What a ledger can do and what it charges a wallet takes only from an advertisement signed by the operator the verified chain names. Anyone can publish one under any ledger's tag.
 
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
 
