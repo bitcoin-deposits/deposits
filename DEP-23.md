@@ -1,0 +1,470 @@
+# DEP-23: One Vault, One Move
+
+Status: Draft
+
+## Abstract
+
+This document specifies the `one-vault-v1` reserves family (DEP-18). A vault in this family is one
+multisig of the quorum's keys with no timelock, and the operator holds none of them. The only
+authorised spend is a **move**: a transaction to the next vault that every signer rebuilds, byte for
+byte, from one ledger record. A rotation is a move, and so is the removal of a convicted key or of an
+operator that cheated, disappeared or resigned. When the operator is removed the vault stays with the
+quorum, and a later block's hash picks which member operates next. This family has no recovery
+tiers, no custody lottery, no forks by disputants and no pledges.
+
+Vaults of the `cltv-offset-v2` family are not affected. The sections of DEP-03, DEP-05, DEP-06,
+DEP-19 and DEP-20 that this document replaces stay in force for them (§13).
+
+## Specification
+
+### 1. Ruleset
+
+| ruleset | family | rules |
+|---|---|---|
+| `one-vault-v10` | `one-vault-v1` | this document; and, from the earlier rulesets, the signed header, born expired, the collateral floor and `MissingBalanceCommitment` (DEP-18 §balance-anchor-v6) |
+
+The family's script differs from `cltv-offset-v2`'s, so a ledger enters `one-vault-v10` only by a
+`QuorumBegin` that names it (DEP-18 §QuorumBegin), never by `QuorumUpgrade`. That `QuorumBegin`
+spends the old vault under the old vault's rules. Every key it seats MUST have declared
+`one-vault-v10` (DEP-18 §version negotiation).
+
+A spend of a vault is judged by the ruleset of the record that created the vault (DEP-18 §which
+ruleset judges what). The rules of grounded arms, the strict lottery and evidence-carrying yields
+concern a lottery this family does not have. They never apply to a vault of this family.
+
+Parameters fixed by the ruleset:
+
+| Parameter | Value | Meaning |
+|---|---|---|
+| `final_depth` | 6 (mainnet), 3 (testnet, signet), 1 (regtest) | confirmations after which a move or a deciding block is final |
+| `succession_blocks` | 144 | length of one round of succession (§8) |
+| `key_notice_blocks` | 144 | notice before a new key can hold a vault (§4) |
+
+### 2. The quorum
+
+A quorum has `Q` **members** and `S` **standbys**. Both are operators with collateral on ledgers of
+their own, staged by `QuorumAddMember` with a `role` (DEP-02 type 376: 0 member, 1 standby) and
+promoted by `QuorumBegin`. A `QuorumBegin` MUST seat one of these shapes:
+
+| Q | S | N = Q + S | T = floor(N / 2) + 1 |
+|---|---|---|---|
+| 3 | 2 | 5 | 3 |
+| 5 | 4 | 9 | 5 |
+| 7 | 4 | 11 | 6 |
+
+- Members cosign every update, at the majority of the members (`floor(Q / 2) + 1`), as in DEP-05.
+- Standbys follow the ledger and hold a vault key. They sign only the records and moves of §4.
+- `quorum_members` (DEP-02 type 6) lists the members and `quorum_standbys` (type 390) the standbys.
+  `quorum_member_ledger_ids` (type 276) runs parallel to the members and then the standbys.
+- The operator's key MUST NOT be among them. No two keys share an x-only key.
+- A key's cosignature carries the tip of the one ledger it declared when it joined
+  (`member_ledger_id`). A cosignature that cites any other ledger MUST be refused.
+
+A removal (§5) can leave a vault with other counts until the next rotation. For any vault,
+`T = floor(N / 2) + 1` over the keys it has.
+
+`quorum_expiry` remains a ledger rule. Past it, value-moving updates are not cosigned, and the quorum
+may remove the operator as expired (§5). There is no threshold schedule after expiry: every record
+of §4 needs the same signatures at any height.
+
+### 3. The vault
+
+The vault is a P2TR output.
+
+- **Internal key:** the BIP-341 NUMS point
+  `50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0`.
+- **Signing leaf** (leaf version `0xc0`), with `k_0 < k_1 < … < k_{N−1}` the x-only keys of the
+  members and standbys in ascending byte order:
+
+      <k_0> OP_CHECKSIG <k_1> OP_CHECKSIGADD … <k_{N−1}> OP_CHECKSIGADD <T> OP_GREATERTHANOREQUAL
+
+  `T` is pushed as `OP_1` … `OP_16`.
+- **Commitment leaf** (leaf version `0xc0`): `<ledger_hash> OP_DROP OP_0`, with `ledger_hash` the
+  creating record's (DEP-02 type 42), as in the `cltv-offset-v2` family. It cannot be spent.
+- **Tree:** the two leaves at depth 1. The output key is the BIP-341 tweak of the internal key by
+  the root.
+
+There is no other leaf. The witness of a spend is, for `k_{N−1}` down to `k_0`, a 64-byte BIP-340
+signature (`SIGHASH_DEFAULT`) or an empty item, then the leaf script and its 65-byte control block.
+A spender SHOULD supply exactly `T` signatures.
+
+DEP-05's rule that **the vault is the declared quorum's** holds: a key builds this script itself
+from the record's keys and `ledger_hash`, and refuses unless `reserves_id` is its address.
+
+### 4. Records and moves
+
+Every authorised spend of a vault is a **move** built from one **record** on the vault's ledger:
+
+- a `QuorumBegin` (disc 12), recorded by the operator: a rotation (DEP-03 §QuorumBegin); or
+- a `QuorumRemoval` (disc 48), recorded by a vault key (§5).
+
+`OperatorSeat` (disc 49, §8) is a record that moves nothing.
+
+**Signatures on a record.** Each record needs signatures by `T` distinct keys of the ledger's
+current vault, members and standbys alike. They are carried as cosignatures (DEP-02 tag 22), and
+the recorder's own signature counts when its key is a vault key.
+
+- A `QuorumBegin` that seats a key the current vault does not have needs `T + 1`.
+- A ledger's first `QuorumBegin` has no vault before it. `T` of the keys it seats sign it.
+- A key named in a `QuorumRemoval`'s `removed_keys` counts toward neither that record nor anything
+  after it. Until the removal's move confirms, `T` is still that of the vault being spent.
+- A key that holds a valid proof (DEP-06) against another key MUST NOT sign a record, or a move,
+  that reaches its number only with that key's signature.
+
+An update of any other kind is cosigned by the members as before. A record that falls short is not
+a record: nobody signs its move, and it authorises nothing.
+
+**Notice for new keys.** A `QuorumBegin` that seats a key the current vault does not have MUST name
+only keys whose `QuorumAddMember` has a `block_height` at least `key_notice_blocks` below the
+`QuorumBegin`'s `exit_cutoff_height`. Every exit requested by the cutoff is paid by that rotation
+(DEP-20 §3), so a depositor that does not accept the new keys leaves under the old ones. A ledger's
+first `QuorumBegin` is exempt.
+
+**The move.** A rotation's transaction, fee ladder, reference feerate, ordering and anchor are
+DEP-03's, with these readings:
+
+- `voters`, in `rotation_vsize`, is the number of keys of the vault being spent;
+- nLockTime is 0, and `tier_index` in `rotation_sign` is 0;
+- every rung is signed by keys of the vault being spent, `T` of them on chain, whatever the record
+  needed;
+- a key signs the rungs of a record only once the record is final, and only if they are, byte for
+  byte, the rungs it builds itself from the record and its replica as it stood before the record.
+
+A removal's move is §6. `rotation_sign` and the Rotation Transaction event (DEP-04, Kind 9107) carry
+either kind of record in the place of the `QuorumBegin`.
+
+**Duty to sign.** A key of the spent vault MUST answer a `rotation_sign` request for a final record
+that passes its checks within `dispute_response_blocks`. Not answering is provable (§10, refusal).
+
+**Two records for one vault.** A `QuorumBegin` and a `QuorumRemoval`, or two removals, can both be
+final for the same vault. The one whose move confirms is the ledger's, and the ledger continues from
+it. A key that signed a `QuorumRemoval` MUST NOT cosign an update of that ledger that does not extend
+it, until another authorised move of the vault has reached `final_depth`.
+
+### 5. Removal
+
+A `QuorumRemoval` is an update of the ledger whose `operator_id` (DEP-02 type 0) and
+`operator_signature` are those of the vault key that records it. The recorder MUST NOT be among the
+keys it removes. It extends the ledger's last conforming update and carries:
+
+| Field (DEP-02) | Content |
+|---|---|
+| `removed_keys` (380) | the vault keys removed; may be empty |
+| `vacate_reason` (384) | present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned |
+| `vacate_height` (386) | reason 2: the `block_height` of the last cosigned update. Reason 3: `quorum_expiry`. Reason 4: the wind-down's final rotation height |
+| `removal_proofs` (382) | a JSON array of DEP-06 proofs: at least one against each removed key, and with reason 1 at least one against the operator |
+| `uncredited` (388) | with reason 1: `deposit_id(16) ‖ amount_msats(8)` for each payment a proof of type 1 or 2 in `removal_proofs` shows the operator received and never credited |
+| `quorum_members` (6), `quorum_standbys` (390), `quorum_member_ledger_ids` (276) | the keys left, after standbys fill empty member seats (below) |
+| `reserves_id`, `reserves_amount_msats`, `collateral_amount_msats`, `ledger_hash`, `spending_txid`, `new_outpoint_txid`, `new_outpoint_vout`, `rotation_rungs` | as in `QuorumBegin`, for the vault §6 builds |
+| `splice_in_outpoint`, `splice_in_amount_msats` | optional (§6) |
+
+It seats no key, and it does not change `quorum_expiry`, the ruleset or the reference feerate.
+
+**Checks.** A key MUST verify all of these before it signs the record, and a replica before it
+takes it. A `QuorumRemoval` that fails one is non-conforming, and its signers are provable as such.
+
+1. Every proof verifies, and its accused is the key or operator it is brought against.
+2. With no `vacate_reason`: the ledger is vacant, or the operator has had its chance. That is, an
+   update of the ledger carries a cosignature whose `member_ledger_hash` reaches a `DisputeEnter`
+   carrying the proof (DEP-19 §8), the record's `block_height` is at least `dispute_response_blocks`
+   above that update's, and no `QuorumBegin` since has left the key out.
+3. Reason 2: the replica holds no update of the ledger, cosigned to its requirement, with a
+   `block_height` above `vacate_height`, and the record's `block_height` is at least
+   `vacate_height + inactivity_blocks`.
+4. Reason 3: the record's `block_height` is at or above `quorum_expiry`, and no `QuorumBegin` of the
+   ledger has a later expiry.
+5. Reason 4: the operator recorded a `LedgerWindDown` (DEP-20 §9), its final rotation height has
+   passed, and no receiver took the remaining deposits. The removal stands in for the lottery output
+   of DEP-20 §9.
+6. The keys left, the amounts and the rungs are those §5 and §6 give.
+
+Absence (reasons 2 and 3) is attested, not proven: the `T` signatures are the evidence. It pays none
+of the signers (§6), and **it never removes a key**: `removed_keys` holds only keys with a proof
+against them. A key that is merely unreachable stays in the vault.
+
+**The keys left.** Removed keys leave. Each member seat they empty is filled by the first standby
+left, in `quorum_standbys` order of the record that created the spent vault. The next vault's script
+is §3 over the keys left. The operator SHOULD rotate to a full shape (§2) promptly, and its next
+`QuorumBegin` MUST seat one.
+
+**Effects**, once the removal's move confirms:
+
+| Case | Operator | Its stake (§6) |
+|---|---|---|
+| no `vacate_reason` | stays | untouched |
+| reason 1 | removed; the ledger is **vacant** | uncredited payments first, then split among the keys not convicted |
+| reasons 2, 3, 4 | removed; the ledger is vacant | returned to the operator |
+
+A vacant ledger takes no operation but `QuorumRemoval` and `OperatorSeat`.
+
+**A convicted key is removed wherever it sits.** A proof against a key is ground for removing it as
+operator of its own ledgers (reason 1) and as member or standby of any vault.
+
+**The operator normally acts first.** An operator that holds a proof against one of its keys SHOULD
+rotate it out. Check 2 lets the quorum remove the key only when it has not.
+
+**Where a proof is entered.** A member or standby that holds a proof against the operator or a key
+of a ledger it serves MUST record a `DisputeEnter` (disc 54) carrying it (`fraud_proof`, type 345) on
+its own declared ledger, within `dispute_response_blocks`. It does not fork the accused ledger. Its
+next cosignatures then carry a tip that reaches the proof, which starts the same clock for every key
+that cosigns alongside it (§10, dereliction).
+
+### 6. The removal's move
+
+Version 2, nLockTime 0. Input 0 is the vault, nSequence `0xfffffffd`. Input 1, only with a
+splice-in, is `splice_in_outpoint`, nSequence `0xfffffffd`. The outputs are, in order: output 0,
+the next vault; the stake outputs, if any; and last the anchor `OP_RETURN <previous_hash>` of the
+`QuorumRemoval` (DEP-03 §On-Chain State Anchor). There are no other outputs.
+
+With `V` the spent vault's value and `X` the splice-in's, in sats; `O` the ledger's obligations at
+the record, in msats; and `fee_i` DEP-03's rung fee at the feerate governing the spent vault, over
+this transaction's `rotation_vsize`:
+
+**The operator stays.**
+
+    output 0 (rung i) = V + X − fee_i
+    reserves_amount   = unchanged
+    collateral_amount = 1000 × (V + X − fee_0) − reserves_amount      MUST be ≥ 0
+
+The ladder is DEP-03's: rung `i > 0` exists while `1000 × (fee_i − fee_0) ≤ collateral_amount`.
+
+**The ledger is already vacant** (no operator and no collateral):
+
+    output 0          = V + X − fee_0                                  one rung
+    reserves_amount   = 1000 × output 0     MUST be ≥ O
+    collateral_amount = 0
+
+**The operator is removed.** Its **stake** is everything the vault holds beyond what depositors are
+owed:
+
+    stake_0  = V + X − fee_0 − ceil(O / 1000)                          MUST be ≥ 0
+    credit_j = u_j                                  if Σ u ≤ 1000 × stake_0
+               floor(u_j × 1000 × stake_0 / Σ u)    otherwise          (reason 1; u = `uncredited`)
+    O'       = O + Σ credit
+    keep     = max(330, ceil(O' / 1000))
+    E_i      = V + X − fee_i − keep
+
+The record credits each `credit_j` to its deposit. The stake outputs are:
+
+- **reason 1:** one output per member and standby key of the spent vault that is not in
+  `removed_keys`, in ascending x-only key order (§3), each paying `floor(E_i / n)` sats to that key (`n`
+  the number of such keys). The first also takes the remainder `E_i mod n`. They are paid whether or
+  not the key signed.
+- **reasons 2, 3, 4:** one output of `E_i` sats to the operator: the `collateral_return` script of
+  the record that created the spent vault (DEP-02 type 377), or, without one, the operator's key.
+
+"To a key" means the BIP-341 key-path output of that x-only key with no script tree:
+`OP_1 <Q>`, `Q = P + tagged_hash("TapTweak", P)·G` (BIP-86).
+
+A rung's extra fee comes off the stake outputs, as `E_i` says.
+
+    with stake outputs:      output 0 = keep
+                             reserves_amount = 1000 × keep, collateral_amount = 0
+                             rung i > 0 exists while every stake output is at least 330 sats
+    without (an output of
+    rung 0 would be below
+    330 sats):               output 0 = V + X − fee_0                  one rung
+                             reserves_amount = 1000 × output 0, collateral_amount = 0
+
+A removal that cannot meet a MUST above needs a splice-in: any key may supply one, and it SHOULD
+cover the shortfall only. A splice-in is otherwise verified as in DEP-20 §4.
+
+Reserves fall in no case. A depositor is paid from the stake only for a payment proven uncredited.
+
+### 7. Vacancy
+
+A ledger is vacant from the confirmation of a removal with a `vacate_reason` until an `OperatorSeat`
+is recorded, and again from the height at which a seated winner is passed over (8.1). The vault
+stays with the quorum's keys throughout.
+
+- A removal recorded during a vacancy (a convicted key leaves) does not restart or alter the rounds
+  of §8. It changes only who is still seated when a later deciding block is mined.
+- A vacant ledger has no collateral. The successor brings its own (§8.5).
+
+### 8. Succession
+
+Let the removal that vacated the ledger confirm at height `h`, and let `d = final_depth`,
+`s = succession_blocks`, `w = key_notice_blocks`.
+
+**8.1 Rounds.** Round 1's **deciding block** is at height `D_1 = h + d`. Round `r` ends, and its
+winner is **passed over**, at the first of these that applies:
+
+- `D_r + s`, if no key was eligible, or the ledger does not by then hold the winner's `OperatorSeat`
+  and its staging of a full quorum (8.4);
+- `D_r + 2s + w`, if the ledger does not by then hold the winner's rotating `QuorumBegin` (8.5).
+
+`D_{r+1}` is the height at which round `r` ended. "By then" reads the updates' signed
+`block_height`. Being passed over needs no transaction and forfeits nothing. If neither applies, the
+succession is over.
+
+**8.2 Who can be drawn.** The **pool** of round `r` is the keys of the ledger's vault as it stands
+below `D_r` (moves at height `D_r` or later do not count), less every key drawn in an earlier round
+of this vacancy, less every key whose `succession_max_msats` (type 378) is below the collateral floor
+(DEP-05) for the vault's `reserves_amount`. The candidates are the pool's members. If it has none,
+they are its standbys. If it has none of either, the keys drawn earlier are allowed again, once. If
+there is still no candidate, the round has no winner.
+
+**8.3 The draw.**
+
+    seed     = tagged_hash("deposits/succession", ledger_id ‖ block_hash(D_r))
+    score(k) = tagged_hash("deposits/succession/score", seed ‖ k)
+
+with `block_hash` in header byte order and `k` the candidate's 33-byte key. The winner is the
+candidate with the lowest score, compared as 32-byte big-endian numbers. Every replica computes it
+from its own chain. Nothing is sent, so nothing can be withheld.
+
+**8.4 Taking the seat.** Once the deciding block is `d` deep, the winner records `OperatorSeat`
+(disc 49): an update whose `operator_id` is the winner's key, extending the ledger's tip, carrying
+`removal_hash` (type 394, the content hash of the vacating `QuorumRemoval`), `deciding_block_height`
+(398) and `deciding_block_hash` (396). A key MUST verify, on its own chain and replica, before it
+signs:
+
+1. the removal's move is confirmed, and `deciding_block_height` is `D_r` for the current round,
+   every earlier round having ended as 8.1 says;
+2. the block at `D_r` has that hash and is at least `d` deep;
+3. the recorder is the winner of 8.3 over the candidates of 8.2.
+
+A key MUST refuse an `OperatorSeat` from anyone else, and MUST NOT sign one for round `r + 1` after
+cosigning an update of round `r`'s winner that completed its staging in time. Any two sets of `T`
+keys share a key, so at most one of the two gathers its signatures from honest keys. An
+`OperatorSeat` by a key the draw did not pick is non-conforming, and its signers are provable.
+
+From its `OperatorSeat` the winner is the ledger's operator. By `D_r + s` it MUST have staged
+(`QuorumAddMember`) a quorum of one of §2's shapes that does not include its own key. Until its
+first rotation confirms, the ledger takes only `QuorumAddMember`, `QuorumRemoveMember`,
+`QuorumBegin` and `QuorumRemoval`.
+
+**8.5 The first rotation.** The winner still holds a key of the vault, and a quorum's operator may
+not. It MUST record, by `D_r + 2s + w`, a `QuorumBegin` that seats the staged quorum, obeys §4
+(`T + 1` signatures, and notice), and splices in collateral that meets the floor (DEP-05, DEP-20 §4).
+That rotation ends the succession. A seated winner that is passed over stops being the operator, and
+what it staged is dropped. Its key stays in the vault.
+
+**8.6 Why the order is this one.** The successor MUST NOT be knowable before the removal is final: a
+member that knew it was next would gain by taking the operator offline. So the removal comes first,
+the draw waits `d` blocks for it, and each round reads a block of its own. A fixed order of
+succession would tell the runner-up whom to attack.
+
+### 9. Who is paid
+
+- **Fraud.** The forfeited stake, after proven uncredited payments, is split equally among the keys
+  not convicted (§6). Nobody pledges anything to take part, and the successor gains only the job.
+- **Absence, expiry, resignation.** The stake returns to the operator. Nobody gains anything but the
+  job.
+
+### 10. Proofs
+
+Proof types 1 to 5, 8 and 9 (DEP-06) are unchanged. Under this family:
+
+- **`UnauthorizedVaultSpend` (10).** A spend of a vault is authorised only if it is, byte for byte
+  without its witnesses, a rung that the judge rebuilds from a `QuorumBegin` or `QuorumRemoval` on the
+  spent ledger. A record that only names the transaction's id excuses nothing. The challenge and its
+  answer are DEP-06 §Spend challenge, the anchor naming the update the answering record extends; a
+  spend with no anchor is unauthorised on its face. Any
+  other spend convicts every key whose signature is in its witness. It also convicts **a signer that
+  worked on two versions**: a key that signed the spend and cosigned an update whose parent is on no
+  version of the ledger that authorises it.
+- **`NonConformingUpdate` (5), `NonConformingCosignature` (9).** A `QuorumRemoval` that fails §5's
+  checks, an `OperatorSeat` that fails 8.4's, and a `QuorumBegin` short of §4's signatures or notice
+  are non-conforming.
+- **`DisputeDereliction` (4).** The window opens at the first update of the defrauded ledger that
+  the accused cosigns with a `member_ledger_hash` that reaches the proof. It is judged by what the
+  accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
+  own `DisputeEnter` (§5), on its declared ledger, within `dispute_response_blocks` by that ledger's
+  heights.
+- **`VaultSignatureRefusal` (12, new).** Against a key of a vault, for a final record `R` whose move
+  has not confirmed. The evidence is `R`; an update the accused signed, as operator or cosigner,
+  whose causal chain reaches `R` (DEP-19 §8), at height `v`; and an update the accused signed at a
+  height of at least `v + dispute_response_blocks`. It is answered, at any time, by the accused's
+  signatures on `R`'s rungs, and it lapses when any authorised move of that vault confirms. An
+  answered or lapsed proof convicts nobody. A key that signs nothing anywhere is absent, not
+  convicted.
+- **`QuorumExpired` (6), `QuorumInactive` (DEP-19 §3).** Not proofs here: §5's `vacate_reason`
+  replaces them.
+- **`WinnerCollateralDeviation` (7), `UnhonouredObligation` (11).** Do not exist here: there is no
+  claim, and the removal credits what is owed.
+
+**Finality for a payee.** A payment is final for its payee once one more cosigned update follows it.
+Until then a quorum that signed two versions may leave it on the losing one without exposing a
+member.
+
+### 11. Ledger rules
+
+These are rules of `one-vault-v10`. An update that breaks one is non-conforming.
+
+1. Every credit fits the reserves: no update raises obligations above `reserves_amount`. A first
+   `QuorumBegin` covers what the ledger already owes.
+2. Collateral pays every move's fee. `reserves_amount` falls only by the exits a rotation pays.
+3. The `fee` a `TransferLock` carries (DEP-09) is the most the transfer may cost its sender.
+   `TransferComplete` MAY name the fee collected, in the same `fee` field, at most that. Without it the whole
+   declared fee is collected. What is collected leaves the sender's balance, and the rest of the lock
+   is released. A failed transfer's fixed fee is capped by the declared fee too.
+4. No fee takes locked money. A `FeeCollect`'s height is no later than its update's.
+5. A `FeeChange` meets the limits its deposit negotiated. A deposit that negotiated none keeps its
+   schedule.
+6. A lock's id names no open lock, and its destination is an open deposit. A deposit closes only
+   when no open lock names it. A closed deposit's unexpired nonces are kept.
+
+### 12. Seating (advice)
+
+No proof rests on this section. The danger to an operator and its depositors is a quorum that is one
+group.
+
+- **Draw the keys.** An operator SHOULD draw its members and standbys from the operators it knows
+  of, each with a chance in proportion to its collateral. It MAY keep seats for operators it trusts
+  directly and draw the rest.
+- **Keep ledgers small.** An operator SHOULD keep each ledger's collateral near the median
+  operator's and run more ledgers, not a larger one.
+- **Show the draw.** An operator MAY name on its ledger, before it is mined, the block whose hash
+  seeds its draw, and publish the candidates and their collateral, so that anyone can check the
+  result. Wallets SHOULD show whether a quorum is a shown draw and MAY prefer those that are.
+- **Before signing a rotation**, a key SHOULD check that every new key is an operator whose
+  collateral it can see on chain, and, where a draw is shown, that the new keys are the draw's.
+- **Standbys** SHOULD NOT share hosting or software with members: keys that fail together are how
+  a vault is lost.
+
+### 13. What does not apply to this family
+
+| Where | Not used by `one-vault-v1` | In its place |
+|---|---|---|
+| DEP-03 §Spending Tiers | tiers 1 to 3 and their timelocks; the operator's key in the script | §3 |
+| DEP-03 §Custody Lottery | all of it | §§5 to 9 |
+| DEP-05 §Lifecycle, §Cosignature Threshold | the schedule after expiry, the answer floor | §2, §4 |
+| DEP-06 §Dispute Lifecycle | forks, arms, confiscation, reveal, claim, yields, re-arm rounds, sweeps, obligation records, the race | §§5 to 9 |
+| DEP-02 | `DisputeArmed`, `DisputeYield`, `DisputeAcquire`, `ObligationRecord` are invalid on a ledger of this family | `QuorumRemoval`, `OperatorSeat` |
+| DEP-04 | reveals, inactivity attestations, and the lottery, sweep and acquisition signing requests | `rotation_sign` for both kinds of move |
+| DEP-11 | `dispute_arm_blocks` | §1's parameters |
+| DEP-19 §§1 to 4, §10 | inactivity attestation and proof; the composition rules | §5 reasons 2 and 3; §12 |
+| DEP-20 §9 | the lottery output of a wind-down with no receiver | §5 reason 4 |
+
+## Limits
+
+- **`T` colluding keys take the vault.** What bounds them is who is seated and what they lose
+  elsewhere.
+- **A majority of the members can freeze a ledger or cosign false updates**, though it cannot move
+  the vault. A removal and a new quorum end the first, a proof the second.
+- **Lost keys are final.** With more than `N − T` keys gone for good, nothing opens the vault. A
+  change of keys needs `T + 1` present.
+- **A freeze is punished, not undone.** Keys that refuse to sign are convicted where they still
+  sign, but no proof moves a vault without `T` signatures.
+- **The draw is best effort.** A miner can discard a deciding block it dislikes, at the price of
+  the block. The winner gains only the job.
+- **A reorganisation deeper than `final_depth`** can change a removal's height or a deciding block.
+  Keys then follow their chain, and two `OperatorSeat`s may each find signers.
+- **Operators can be taken offline one after another** until a chosen member is drawn. The protocol
+  does not close this. An operator needs no direct connection to anyone, and wallets that place
+  deposits by a ledger's history leave a captured one.
+- **A vacant ledger with no stake cannot pay a fee.** A removal there needs a splice-in from a key
+  willing to fund it.
+- **A mass exit** during a key notice may not fit one transaction.
+
+## Related DEPs
+
+DEP-02 (wire format), DEP-03 (rotation, fee ladder, anchor), DEP-05 (quorum, collateral), DEP-06
+(proofs), DEP-11 (time obligations), DEP-18 (rulesets), DEP-19 (causal visibility), DEP-20
+(settlement, splice-in, wind-down).
+
+## References
+
+BIP-340 (Schnorr signatures), BIP-341 (Taproot), BIP-342 (Tapscript), BIP-86 (key-path-only
+outputs), BIP-125 (replacement).

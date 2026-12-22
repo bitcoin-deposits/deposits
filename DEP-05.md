@@ -411,6 +411,8 @@ traffic.)
 
 ### Cosignature Threshold
 
+*Under the `one-vault-v1` family the quorum has members and standbys, a `QuorumBegin` needs the signatures of the vault's keys, and nothing changes after expiry: DEP-23 §2 and §4. The schedule below is the `cltv-offset-v2` family's.*
+
 The number of distinct quorum-member cosignatures an update requires depends on the operation's *class* and the *lifecycle tier* at the update's `block_height`. See §Lifecycle below for the full schedule.
 
 Within the active period (`block_height < quorum_expiry`) every update requires `floor(n/2) + 1` cosignatures from distinct quorum members. This ensures a majority of the quorum has validated every update. Since each cosigner verifies chain continuity from their own tip, the operator cannot obtain a majority for two different updates at the same sequence number — at least one member of any majority will have already signed the other version and will refuse.

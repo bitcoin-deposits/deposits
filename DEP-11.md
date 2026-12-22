@@ -112,6 +112,20 @@ The following timing parameters are recorded in `QuorumAddMember` so that all pa
 | `dormancy_amount_msats` | Bucket split between on-chain spin-out and migration (DEP-20 §8) | 10 × 34 vB × `reference_feerate_sat_vb` from the last `QuorumBegin` |
 | `dormancy_notice_blocks` | Notice before a dormancy rotation (DEP-20 §8) | 2016 (~2 weeks) |
 
+## Parameters of the `one-vault-v1` family
+
+Fixed by the ruleset, not negotiated per quorum (DEP-23 §1). `dispute_arm_blocks` is unused there.
+
+| Parameter | Description | Value |
+|---|---|---|
+| `final_depth` | Confirmations after which a move or a deciding block is final | 6 (mainnet), 3 (testnet, signet), 1 (regtest) |
+| `succession_blocks` | One round of succession: a drawn key seats itself and stages a quorum within it | 144 (~1 day) |
+| `key_notice_blocks` | A new key's `QuorumAddMember` precedes the exit cutoff of the rotation that seats it by at least this | 144 (~1 day) |
+
+Under that family: a vault key answers a signing request for a final record within
+`dispute_response_blocks` (DEP-23 §4); a key that holds a proof enters it on its own declared ledger
+within `dispute_response_blocks` (DEP-23 §5); a drawn successor has the deadlines of DEP-23 §8.
+
 ## Related DEPs
 
 - [DEP-03](DEP-03.md): On-chain transactions (tapscript tiers, degraded quorum path)

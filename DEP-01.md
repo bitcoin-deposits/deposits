@@ -52,3 +52,4 @@ Specifications use the conventions from BOLT #0: MUST, SHOULD, MAY for requireme
 | [DEP-18](DEP-18.md) | Consensus Updates and Protocol Versioning | Draft |
 | [DEP-19](DEP-19.md) | Operator Inactivity and Proof Consolidation | Draft |
 | [DEP-20](DEP-20.md) | Swap-Only Obligations and Rotation Settlement | Draft |
+| [DEP-23](DEP-23.md) | One Vault, One Move | Draft |

@@ -54,6 +54,7 @@ The list above is descriptive; `proof_type_byte` is the wire discriminant:
 | 4 | `DisputeDereliction` (list 4) | | 9 | `NonConformingCosignature` |
 | 5 | `NonConformingUpdate` (list 5) | | 10 | `UnauthorizedVaultSpend` (list 7) |
 | | | | 11 | `UnhonouredObligation` (§Confiscation obligations) |
+| | | | 12 | `VaultSignatureRefusal` (DEP-23 §10; `one-vault-v1` family only) |
 
 For `DisputeDereliction` (DEP-19 §6), `accused_pubkey` is the derelict member, `ledger_id` the
 ledger it is slashed on (one it operates), and
@@ -647,6 +648,8 @@ A verifier always checks the proof's own evidence. For a proof that needs embedd
 **Lightning** (interactive): the wallet has the cosigned invoice but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
 
 ## Dispute Lifecycle
+
+*This section applies to vaults of the `cltv-offset-v2` family. A vault of the `one-vault-v1` family has no forks, arms, lottery or claim: DEP-23 §§5 to 9 take this section's place, and DEP-23 §10 says how each proof type reads there.*
 
 ### Enter (disc 54)
 

@@ -14,6 +14,8 @@ The reserves UTXO uses a Taproot output with a tapscript tree containing tiered 
 
 ### Spending Tiers
 
+*The `cltv-offset-v2` family. A vault of the `one-vault-v1` family has one signing leaf, no timelock and no operator key: DEP-23 §3.*
+
 Each tier (other than the immediate quorum-majority path) is gated by an
 absolute `OP_CLTV` timelock anchored to the ledger's recorded
 `quorum_expiry`. The post-expiry cascade only opens once the quorum's
@@ -260,6 +262,8 @@ gives wallets an on-chain checkpoint of the ledger's state at each rotation, wit
 relay. It costs 43 vB per spend.
 
 ## Custody Lottery
+
+*The `cltv-offset-v2` family only. The `one-vault-v1` family has no lottery: an operator is replaced by a removal and a draw, DEP-23 §§5 to 9.*
 
 When a ledger becomes contested (dispute), the eligible armers compete for custody via an on-chain
 Tapscript lottery. Selection is enforced by Bitcoin script: only the drawn participant's signature

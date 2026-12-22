@@ -41,6 +41,7 @@ the registry is append-only. each entry names a reserves-cascade family and the 
 | `grounded-arms-v7` | `cltv-offset-v2` | `balance-anchor-v6`'s rules plus grounded arms (§grounded-arms-v7) |
 | `strict-lottery-v8` | `cltv-offset-v2` | `grounded-arms-v7`'s rules plus the strict lottery (§strict-lottery-v8). **Draft: not frozen**, it may still gain a rule on the lottery's recovery voters |
 | `yield-evidence-v9` | `cltv-offset-v2` | `strict-lottery-v8`'s rules plus evidence-carrying yields (§yield-evidence-v9) |
+| `one-vault-v10` | `one-vault-v1` | **Draft: not frozen.** [dep-23](DEP-23.md): one multisig vault with no timelock and no operator key, moves, removal and succession by draw; with the signed header, born expired, the collateral floor and `MissingBalanceCommitment` of `balance-anchor-v6` (§one-vault-v10) |
 
 before this section existed, the pre-release registry was amended in place: the tier-1 minority (2026-10-02), and the rules of october 2026, which went in as rules of every ruleset. from 2026-10-29 the entries above are frozen. a change to what a named ruleset enforces is a new name.
 
@@ -80,6 +81,10 @@ It also carries the **re-arm round** of an unclaimed lottery ([dep-06](DEP-06.md
 `yield-evidence-v9` (2026-11-23) is `strict-lottery-v8`'s rules plus **evidence-carrying yields** ([dep-06](DEP-06.md) §"What a yield must say"). A `DisputeYield` MUST carry exactly one reason (DEP-02 TLV 367 `lost_to`, 369 `reestablished`, 371 `excluded_by` or 373 `superseded_by`). A fork MUST refuse a yield with none, or with more than one. A yield whose reason does not check is void: it ends no round and frees no pledge. It is judged under the ruleset in force at the dispute's fork point, as grounded arms are, so it never judges a yield on a fork of an earlier ruleset. It is in the `cltv-offset-v2` family, so a ledger moves to it by `QuorumUpgrade` or `QuorumBegin`. It adds no proof type. The reasons are odd TLVs, so a node that does not know them still decodes the yield; it does not enforce them, and a member that does not declare this ruleset blocks a quorum from naming it.
 
 It changes one reading of an older rule. Under this ruleset a yield followed by the yielder's binding claim of its round is only ever a void yield. Under earlier ones it is the case [dep-06](DEP-06.md) §"A claim after the claimant's own yield" rules on (the advantage rule, ruled 2026-11-23). That rule applies under every ruleset: the claimant is custodian.
+
+### one-vault-v10
+
+**Draft, not yet frozen** (2026-12-22). `one-vault-v10` is the first ruleset of the `one-vault-v1` family ([dep-23](DEP-23.md)). its reserves script is not `cltv-offset-v2`'s, so a ledger reaches it only by a `QuorumBegin` that names it, never by `QuorumUpgrade`; that `QuorumBegin` spends the old vault under the old vault's rules. it keeps `balance-anchor-v6`'s rules on the header, on a `QuorumBegin`'s own quorum, and on balance commitments, and judges vault spends by [dep-23](DEP-23.md) §10. the lottery rules of `grounded-arms-v7`, `strict-lottery-v8` and `yield-evidence-v9` have nothing to judge on a vault of this family. a dispute about a vault created under the `cltv-offset-v2` family is still judged by that vault's ruleset, whatever the ledger moved to afterwards.
 
 ### which ruleset judges what
 

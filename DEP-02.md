@@ -228,6 +228,8 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 46 | QuorumJoin | Quorum |
 | 47 | QuorumChallenge | Quorum (DEP-06 §Spend challenge) |
 | 48 | QuorumChallengeAnswer | Quorum (DEP-06 §Spend challenge, decision 48: an answerer's dated record of its answer) |
+| 48 | QuorumRemoval | Quorum (DEP-23 §5; `one-vault-v1` family only) |
+| 49 | OperatorSeat | Quorum (DEP-23 §8; `one-vault-v1` family only) |
 | 20 | DepositOpen | Deposits |
 | 21 | DepositClose | Deposits |
 | 23 | DepositKeyRotate | Deposits |
@@ -426,6 +428,24 @@ stay valid. See DEP-10 §"Operator-direct pay" for the settlement model.
 | 264 | compensation_bps | 2 | QuorumAddMember |
 | 266 | compensation_deposit_id | 16 | QuorumAddMember |
 | 268 | compensation_frequency_blocks | 4 | QuorumAddMember |
+| 376 | role | 1 | QuorumAddMember (DEP-23 §2: 0 member, 1 standby; required under `one-vault-v10`) |
+| 377 | collateral_return | variable | QuorumBegin (odd, optional; DEP-23 §6: the script an absent operator's stake is returned to) |
+| 378 | succession_max_msats | 8 | QuorumAddMember (DEP-23 §8.2: the most collateral the key will bring as successor; required under `one-vault-v10`) |
+| 380 | removed_keys | N*33 | QuorumRemoval (concatenated 33-byte pubkeys, ascending; may be empty) |
+| 382 | removal_proofs | variable | QuorumRemoval (a JSON array of DEP-06 proofs in their JSON form, UTF-8) |
+| 384 | vacate_reason | 1 | QuorumRemoval (present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned) |
+| 386 | vacate_height | 4 | QuorumRemoval (with 384, reasons 2 to 4) |
+| 388 | uncredited | variable | QuorumRemoval (with reason 1; repeated `deposit_id(16) ‖ amount_msats(8)`) |
+| 390 | quorum_standbys | N*33 | QuorumBegin, QuorumRemoval (the standbys, in the order they fill member seats; type 276 runs over type 6 and then this) |
+| 394 | removal_hash | 32 | OperatorSeat (content hash of the vacating `QuorumRemoval`) |
+| 396 | deciding_block_hash | 32 | OperatorSeat (header byte order) |
+| 398 | deciding_block_height | 4 | OperatorSeat |
+
+A `QuorumRemoval` also carries types 6, 42, 58, 62, 84, 88, 90, 92, 276 and 358 with their
+`QuorumBegin` meanings, and MAY carry 282 and 284 (DEP-23 §§5 to 6). Its update's `operator_id` and
+`operator_signature` are the recording vault key's, and an `OperatorSeat`'s are the drawn key's.
+Cosignatures on a `QuorumBegin`, `QuorumRemoval` or `OperatorSeat` of the `one-vault-v1` family are by
+vault keys, standbys included (DEP-23 §4).
 
 #### Dispute
 

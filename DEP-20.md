@@ -414,6 +414,8 @@ Timing a forced move into high fees costs the operator, not the depositor.
 
 ### 9. Wind-down
 
+*Under the `one-vault-v1` family, a wind-down with no receiver ends in a `QuorumRemoval` with reason 4, not a lottery output: DEP-23 §5.*
+
 An operator MAY close a ledger by appending `LedgerWindDown` with a final rotation
 height at least `winddown_notice_blocks` ahead (suggested 4032). During the notice
 period the operator MUST continue to process requests. At the final rotation every

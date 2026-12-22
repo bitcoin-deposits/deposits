@@ -31,6 +31,8 @@ carries `NonConformingCosignature` and `Equivocation` types that the DEPs lack.
 
 ## Specification
 
+*Under the `one-vault-v1` family, §§1 to 4 are replaced by DEP-23 §5 (an absent operator is removed by the vault's keys and its stake returned), and §10 by DEP-23 §12. §§5 to 9 apply unchanged.*
+
 ### 1. Inactivity parameter
 
 `QuorumAddMember` (DEP-02) gains a field:
