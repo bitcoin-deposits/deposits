@@ -81,6 +81,15 @@ operation introspection: `operation_type()` returns an identifier (`spend`, `acc
 
 ledger state: `blocks_since_activity()` is blocks since the deposit's last authorized operation. `blocks_since_open()` is blocks since the deposit was opened. `deposit_balance()` is the current balance. `rolling_window(field, period)` is the cumulative `field` (`amount_out`, `amount_in`, or `transfer_count`) over the last `period` blocks. `cumulative_spent_via(path)` is the lifetime spend authorized via the descriptor path identified by `path`.
 
+what a ledger records of these is read of the deposit as it stands before the operation, at the update's `block_height`:
+- `deposit_balance()` is its `balance` in millisatoshis, what is locked included.
+- `blocks_since_activity()` is the height less that of its last authorized operation, the signed activity of dep-20 §8 (its `DepositOpen`, or the latest depositor-signed operation that spends from or rotates it). a credit, a fee collection or an operator's settlement is no activity.
+- `blocks_since_open()` is the height less that of its `DepositOpen`.
+- either is 0 when that height is above the update's.
+- `after(n)` reads the height itself.
+
+no ledger records a rolling window, the spending by path, or the last credit (`blocks_since_received()`, an extension both implementations carry). an evaluation that reads one has no verdict (§errors), and a descriptor that names one is not valid (§descriptor validity).
+
 ast inspection: `ast_ref(p)` returns the subtree at path `p`. `ast_shape_at(p)` returns the head constructor at path `p`. `path(i, i, ...)` constructs a path value from a sequence of indices.
 
 ## state predicates
@@ -197,7 +206,7 @@ operators may impose additional operational limits — maximum descriptor size, 
 
 ### descriptor validity
 
-a descriptor enters a ledger in a `DepositOpen` (`descriptor`) or a `DepositKeyRotate` (`new_descriptor`). before an operator proposes either and before a member cosigns it, both check that the text is a **valid descriptor**. the two implementations have different parsers, so the rule is lexical and exact; the shared vector `descriptor_validity.json` (75 cases) pins it.
+a descriptor enters a ledger in a `DepositOpen` (`descriptor`) or a `DepositKeyRotate` (`new_descriptor`). before an operator proposes either and before a member cosigns it, both check that the text is a **valid descriptor**. the two implementations have different parsers, so the rule is lexical and exact; the shared vector `descriptor_validity.json` (110 cases) pins it.
 
 a descriptor is valid iff all of the following hold.
 
@@ -221,6 +230,8 @@ a descriptor is valid iff all of the following hold.
 5. **depth.** nesting is at most 128: each boolean term, value term and literal entered while parsing counts one level, and entering a 129th nested level is an error.
 6. **admission.** polarity holds (§admission), every name the body references is bound by its `with(...)`, every `thresh(k, B1, ..., Bn)` has `1 <= k <= n`, and the integer `multi`, `pk_threshold` and `price_schema` take lies in `[0, 2^32 - 1]` (canonical encoding holds it in four bytes; outside that the two implementations read different counts, and disagreed on who may spend). capability is *not* part of validity: it is the operator's own advertisement, which a judge of the ledger cannot see.
 7. **size.** the descriptor's length in bytes is at most the smallest `max_descriptor_bytes` declared by a member of the ledger's active quorum (dep-02 `QuorumAddMember`), when any member declared one.
+8. **readings.** no word of the descriptor is one of `rolling_window`, `cumulative_spent_via`, `blocks_since_received`, `rolling_amount_below`, `rolling_amount_below_pct` or `blocks_since_received_at_least`: what no ledger records (§value functions). the rule is on words, so it also holds in a `with(...)` literal.
+9. **key hashes.** every `pk_h(h)` whose argument is a literal, or a name bound to one, has as its argument a `hash160` digest of a key that a `pk`, `pk_any` or `multi` of the descriptor names (a literal or a bound name), or of `tr`'s internal key: a `pk_h` is satisfied only by such a key's signature (§the stack), so one without it is satisfied by none. a `pk_h` whose argument is computed is not judged by this rule.
 
 an operator does not propose, and a member refuses to cosign, a `DepositOpen` or `DepositKeyRotate` whose descriptor is invalid. this is a refusal rule, not a fraud ground: a cosigned update carrying an invalid descriptor applies as recorded and is not provable as non-conforming under any ruleset registered so far (dep-18 §intrinsic changes of october 2026). the descriptor is the depositor's own, so an invalid one harms only the deposit it names; and the two implementations admitted different texts before this rule (a cl operator's `pk(v6-1234)` was cosigned by cl members and convicted by reference members), so convicting on it would convict history recorded before it.
 
@@ -272,7 +283,7 @@ admission errors are returned to the wallet with a structured reason: which chec
 
 evaluation does not produce errors that reach beyond it: one that cannot be finished authorizes nothing, whatever stands above the term that failed (`not` does not turn it round). these cannot be finished: a function or predicate with fewer arguments than it reads (more are ignored), a scrutinee of `match` that is no symbol, an argument of the wrong kind, an argument of the operation that it does not have, a path at which nothing stands, and one past the limits of §the stack and §evaluation. it counts only if the term is reached. saturation and division by zero are total functions and return values, not faults; a quotient is rounded towards zero, as are `pct` and `bps`. paths are rooted at the descriptor: in `wsh(body)` the body is at `(0)`, in `tr(K, body)` the key is at `(0)` and the body at `(1)`. an index is read as an unsigned number of 64 bits, so that a negative one finds nothing.
 
-a verifier that cannot evaluate a term which the protocol defines, because its build lacks a reading, has no verdict. it refuses to cosign, and it convicts nobody. lookup failure on a proof obligation evaluates that obligation to false. unmatched scrutinee is impossible in an admitted descriptor because `else` is grammatically required.
+a verifier that cannot evaluate a term which the protocol defines, because its build lacks a reading, has no verdict. so does every verifier for a reading no ledger records (§value functions). it refuses to cosign, and it convicts nobody. lookup failure on a proof obligation evaluates that obligation to false. unmatched scrutinee is impossible in an admitted descriptor because `else` is grammatically required.
 
 modification errors — candidate `T'` fails admission — return to the wallet with the failed check identified. the descriptor remains `T`.
 
