@@ -115,6 +115,28 @@ witness ::= {
 
 proof obligations are discharged by lookup. there is no branch-selector data and no positional consumption. the evaluator does not need to be told which branch was intended; a branch is open iff its leaves find their witness items and its state predicates evaluate to true.
 
+### the stack
+
+a ledger operation carries its witness as a stack: a list of byte strings, with no keys. every verifier binds it to the descriptor's obligations in the same way, or one would accept an update that another takes for fraud.
+
+the **targets** are what an item can be bound to, each once, in the order they stand in the descriptor's text:
+
+- **keys:** those of `pk`, `pk_any` and `multi` (`pk_threshold`), with the internal key of `tr` before them;
+- **hashes:** those of `hashlock` (`sha256`, `hash256`, `ripemd160`, `hash160`), each with its function;
+- **points:** those of `pointlock`.
+
+a name bound by `with` stands for its value. a value computed by a function is no target, and neither `pk_h` nor `attest` has one: a `pk_h(H)` is satisfied only by the signature of a key that another obligation names. a key that stands in the descriptor without one of these obligations is no target.
+
+the items are taken in the stack's order. each goes to the first target it fits that has no item yet:
+
+1. an item of 64 bytes, to a key for which it is a valid signature (compact ECDSA, `s` at most half the group's order) over the operation's preimage (dep-17);
+2. if it went to none, an item of any length, to a hash it hashes to;
+3. if it went to none, an item of 32 bytes, to a point whose scalar it is (between 1 and the group's order, exclusive).
+
+an item that fits nothing is ignored. the body is then evaluated with the witness so made. `tr(K)` is `or(prove(pk(K)))`, with the same signatures as any `pk`; `tr(K, body)` is `or(prove(pk(K)), body)`.
+
+the shared vector is `vectors/witness_binding.json`.
+
 ## operations
 
 every action against a deposit is an operation. each has a canonical encoding under which signatures are computed; the encoding commits to the deposit id, the operation type, the canonical serialization of arguments, a per-deposit nonce, unique among the deposit's unexpired operations (dep-17 §nonce and expiry), and an expiry block height. signatures are not replayable across deposits, operation types, or nonces, and become invalid after expiry.
@@ -155,7 +177,7 @@ implementations may evaluate `tr(K, body)` by trying the key-path before reifyin
 
 evaluation is strict, total, and structural. there is no recursion, iteration, search, or fixpoint; the witness is supplied, not computed. cost is polynomial in `|T|`, `|w|`, and the snapshot data the term references. most node types contribute constant work per evaluation, but `subtree_at` and `cmp` over reflective values (`ast_ref`, `operation_subtree`) cost time proportional to operand size. the worst-case bound is `O(|T| · (|T| + |w|))` for terms heavy in reflective comparisons; for terms without them it is `O(|T|)`.
 
-**cost unit.** reference implementations expose an operator-local cost cap as a non-protocol policy (see §admission). the unit is the AST-node-equivalent evaluation step: every visit to a `B`-term, `V`-term, or proof-obligation node charges 1 unit; structural operations that scan or clone unbounded data (`subtree_at`, `ast_ref`, `operation_subtree`, structural equality of `Subtree`/`List`/`Path`) charge an additional reflective surcharge to keep adversary leverage bounded. the canonical reference value for the reflective surcharge is `8` units. operators publish their cap through the same channel they publish other engagement terms; the cap is not committed in the descriptor, never replayed in fraud proofs (a verifier with a different cap will simply abandon evaluation; the fraud proof does not assert a verdict the original operator's cap necessarily reached), and changing the cap does not change any operation's verdict at the protocol level — it only changes which terms the operator is willing to evaluate.
+**cost unit.** reference implementations expose an operator-local cost cap as a non-protocol policy (see §admission). the unit is the AST-node-equivalent evaluation step: every visit to a `B`-term, `V`-term, or proof-obligation node charges 1 unit; structural operations that scan or clone unbounded data (`subtree_at`, `ast_ref`, `operation_subtree`, structural equality of `Subtree`/`List`/`Path`) charge an additional reflective surcharge to keep adversary leverage bounded. the canonical reference value for the reflective surcharge is `8` units. operators publish their cap through the same channel they publish other engagement terms; the cap is not committed in the descriptor, never replayed in fraud proofs (a verifier with a different cap will simply abandon evaluation; the fraud proof does not assert a verdict the original operator's cap necessarily reached), and changing the cap does not change any operation's verdict at the protocol level — it only changes which terms the operator is willing to evaluate. terms are evaluated from left to right. `if` and `match` evaluate only the branch that is taken, and `and` and `or` stop at the first term that decides them; `thresh` evaluates all of its terms. what isn't evaluated costs nothing, and can't fail.
 
 ## admission
 
@@ -246,7 +268,9 @@ all three are specified in dep-17. implementations that do not honor them produc
 
 admission errors are returned to the wallet with a structured reason: which check failed (polarity or capability), and which subterm or primitive triggered the failure. the descriptor does not take effect.
 
-evaluation does not produce errors in the conventional sense. saturation and division by zero are total functions and return values, not faults. lookup failure on a proof obligation evaluates that obligation to false. unmatched scrutinee is impossible in an admitted descriptor because `else` is grammatically required.
+evaluation does not produce errors that reach beyond it: one that cannot be finished authorizes nothing, whatever stands above the term that failed (`not` does not turn it round). these cannot be finished: a function or predicate with fewer arguments than it reads (more are ignored), a scrutinee of `match` that is no symbol, an argument of the wrong kind, an argument of the operation that it does not have, and a path at which nothing stands. it counts only if the term is reached. saturation and division by zero are total functions and return values, not faults; a quotient is rounded towards zero, as are `pct` and `bps`. paths are rooted at the descriptor: in `wsh(body)` the body is at `(0)`, in `tr(K, body)` the key is at `(0)` and the body at `(1)`. an index is read as an unsigned number of 64 bits, so that a negative one finds nothing.
+
+a verifier that cannot evaluate a term which the protocol defines, because its build lacks a reading, has no verdict. it refuses to cosign, and it convicts nobody. lookup failure on a proof obligation evaluates that obligation to false. unmatched scrutinee is impossible in an admitted descriptor because `else` is grammatically required.
 
 modification errors — candidate `T'` fails admission — return to the wallet with the failed check identified. the descriptor remains `T`.
 
