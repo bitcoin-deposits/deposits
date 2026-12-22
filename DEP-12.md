@@ -32,6 +32,30 @@ The `DeliveryEmbed` is a co-signed ledger update on the member's chain — broad
 
 **Implementation status.** `LedgerOperation::DeliveryEmbed` (disc 80) and the operator/member-side `recovery embed-hash` CLI are wired today. The wallet → member request channel via Kind 20101 is the natural extension of the existing wallet → operator request flow but isn't yet plumbed end-to-end in the wallet code.
 
+### What a member embeds (member policy)
+
+Every embed is a cosigned update on the member's ledger, and a ledger nobody can read to its end protects nobody. Asked
+for nothing in return, one stranger took a ledger to sequence 1,982 in minutes. So a member embeds, as its policy (none
+of it is a ground for conviction, and the wire is unchanged), only what an honest wallet asks for:
+
+1. **Of a ledger whose quorum it is in**, operated by `target_operator`. Else: `EmbedNotOurs`.
+2. **The signed request comes along**, as `request` (the Kind 20101 event, as a JSON object). Its signature verifies,
+   it is about `target_ledger_id` (its `l` tag), `request_hash` is the SHA-256 of its content's UTF-8 bytes, its action
+   is a depositor's (`transfer_lock`, `transfer_complete`, `exit_request`, `exit_cancel`, `pay_invoice`), and its
+   params carry the signed `operation` (base64, as a censorship proof needs it). Else: `EmbedRequest`.
+3. **Its operator could serve it now**: the operation would conform at the member's tip on its replica of the target
+   ledger, as one it would cosign. A request served meanwhile, or no longer servable as it stands (an expiry passed,
+   a nonce taken, a balance spent), is refused with the reason: `EmbedNotConforming`. The wallet signs a fresh one.
+4. **Once** per `request_hash` (`EmbedAgain`, naming the sequence it is at).
+5. **Budgets**, counted from the member's own chain (and, for the second, a record of which deposit each embed was
+   for that it keeps on disk), so that a restart does not reset them: at most 2 embeds for one source deposit and 24
+   about one target ledger in any 144 blocks. A refusal names the block from which there is room
+   (`EmbedBudget: ... room from block H`, vector `request_budgets.json`); the wallet asks the next member, whose
+   budget is its own.
+
+An honest wallet needs a handful of embeds a day on a ledger, even when its operator censors many depositors. Against
+the cap, 24 a day is 8,760 updates a year per ledger a member cosigns.
+
 ### Step 3: Clock Starts
 
 The `service_response_blocks` clock begins at the `block_height` of the `DeliveryEmbed` update on the member's ledger. If the operator's ledger advances past `embed_block_height + service_response_blocks` without a corresponding operation, the censorship proof is complete.

@@ -85,6 +85,15 @@ The wallet then initiates verification with the indicated verifier (Kind 25500/2
 
 The operator's verifier pubkey (`ATTESTATION_VERIFIER_PUBKEY`) accepts both hex and npub bech32 formats; it is normalized to hex at load time.
 
+### A budget for opening (operator policy)
+
+`deposit_open` is a request anyone may send, and each one taken is a `DepositOpen` the ledger and its state keep for
+good. An operator sets a budget of deposits a request may open on one ledger in any 144 blocks, 144 by default
+(`CLD_DEPOSIT_OPEN_BUDGET` in cl-deposits, `DEPOSITS_DEPOSIT_OPEN_BUDGET` in deposits-rust), counted from the ledger's
+own chain. Beyond it the request is refused with `DepositOpenBudget: ... room from block H` (vector
+`request_budgets.json`). Opening a deposit with its first credit instead would need no budget; it changes how wallets,
+offers and invoices name a deposit, and is a proposal for after the release.
+
 ## Deposit Recovery
 
 Wallets can recover deposits from relays using only their seed. The procedure:
