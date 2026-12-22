@@ -76,7 +76,18 @@ The transfer_id is derived deterministically from the lock signing message:
     signing_message = transfer_lock_signing_message(nonce, src, dst, amount, fee, script, timeout)
     transfer_id = SHA256(signing_message)
 
-This ensures uniqueness and allows the sender to compute the transfer_id before submitting.
+This allows the sender to compute the transfer_id before submitting. No implementation checks it: whatever the sender signed is the lock's id, so it does not ensure that ids differ.
+
+**One lock for an id.** A pending `TransferLock`, `InvoiceLock`, `OnchainLock` or `ExitRequest` is known by one id alone: `transfer_id`, `payment_id`, `withdrawal_id`, or the hash of the request. The first three are whatever the depositor signed, and every reader of the ledger sees them. An operator MUST NOT build, and a member MUST NOT cosign, an operation that opens such an entry under an id that an entry of the same kind holds at that moment, whoever signed either; in a `Batch`, each operation is judged after those before it. The refusal reads `PendingIdTaken: <id field> <id> is pending already, locked from deposit <deposit_id>`, hex in lowercase, so that a wallet can tell its own earlier request (its own deposit: it went through) from somebody else's lock (pick another id). An id whose entry has ended may be used again. No ruleset up to v9 makes such an update non-conforming: where the operator and enough of its members sign one, the later entry replaces the earlier, and what the earlier one locked stays locked. (Found 2026-12-17: anyone could do that to anyone's pending lock, for 1 msat.) Nor may an `InvoiceLock` name a payment hash that was paid already: DEP-10 §Operator-direct pay. Vector for both: `pending_ids.json`.
+
+**One lock for a hash.** One preimage opens every lock to its hash. A wallet that asks for a payment again because the first answer was lost, with a new id, pays twice. An operator MUST NOT build, and a member SHOULD NOT cosign, a `TransferLock` whose `completion_script` is `sha256(H)`, or an `InvoiceLock` whose `payment_id` is `H`, if the same source deposit
+
+- has a lock of either kind to `H` pending: `HashLockedAgain: deposit <deposit_id> has a lock to sha256 <H> pending already, <transfer_id|payment_id> <id>`; or
+- has paid for the preimage of `H` already, with a `TransferComplete` or an `InvoiceFulfill`: `HashLockedAgain: deposit <deposit_id> has paid for the preimage of sha256 <H> already`.
+
+After a lock has failed or timed out, the hash is free again. Another deposit's lock to the same hash is no ground to refuse: the second leg of a route and both sides of a swap lock to one hash, and if a stranger's lock counted, anyone who reads a hash could keep somebody from paying. One deposit therefore cannot pay one hash in several parts. This is policy, like the rule before it, and no ruleset makes such a lock non-conforming.
+
+A completed transfer is looked for in the last 1008 blocks (the default cap on a lock's timeout) and only as far back as the member has its updates at hand. **Members may remember less, so a wallet MUST NOT rely on being refused:** it keeps the request it has signed, sends that one again, and looks on the ledger for its lock before it signs another. Vector: `hash_locks.json`.
 
 ## State Machine
 

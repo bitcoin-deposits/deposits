@@ -66,6 +66,11 @@ the draft, and whoever sent the request has the operator asking for cosignatures
 
 Vector: `vectors/record_forms.json` (which bytes read, which texts are an update, and the two ids).
 
+### Text
+
+A field that holds text holds UTF-8, and nothing else: an update with a text that is not, or with a length-prefixed list of
+texts whose last is cut short, does not decode, so it is no update. Vector: `proof_reading.json` (`operations`).
+
 ## Signed Ledger Update
 
 The event content is a base64-encoded TLV stream:

@@ -14,7 +14,7 @@ When an operator signs a funding offer and a member cosigns it (see DEP-10), the
 Signing an update past the deadline without crediting is provable fraud: the signed and cosigned offer + the signed update with a later block_height constitute a complete fraud proof (see DEP-06).
 
 ### Lightning Invoice Credit
-When an operator creates a cosigned invoice (see DEP-10), they commit to credit the deposit upon payment. If the payer provides the preimage to the wallet, and the operator has not credited the deposit, the wallet can construct a fraud proof.
+When an operator signs an invoice, and a member cosigns it (see DEP-10), they commit to credit the deposit upon payment. If the payer provides the preimage to the wallet, and the operator has not credited the deposit, the wallet can construct a fraud proof.
 
 Without the preimage, this obligation is not autonomously provable.
 

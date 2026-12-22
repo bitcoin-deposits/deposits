@@ -8,7 +8,7 @@ This document specifies fraud proof construction, embedding, broadcast, and veri
 
 1. **Uncredited on-chain payment**: operator saw sufficient confirmations (proved by block_height in signed updates) but did not credit the deposit. Wallet constructs this autonomously.
 
-2. **Uncredited lightning payment**: operator created a cosigned invoice, received payment (proved by preimage), but did not credit the deposit. Requires the payer to provide the preimage to the wallet.
+2. **Uncredited lightning payment**: operator signed an invoice, which a member cosigned, received payment (proved by preimage), but did not credit the deposit. Requires the payer to provide the preimage to the wallet.
 
 3. **Stale co-signature**: a co-signer's `member_ledger_hash` in a signed update precedes their own later hash — proving they backdated their attestation.
 
@@ -213,7 +213,7 @@ were: without `operator_signature`, the cosignature over
     digest = SHA256(tag || tag || ledger_id || offer_id || deposit_id || operator_x_only || len(address) || address
                     || deadline_block_le32 || member_ledger_hash)
 
-They are these ten, by that digest, all on regtest, and no other unsigned offer is evidence:
+They are these eleven, by that digest, all on regtest, and no other unsigned offer is evidence:
 
     f35c645c52cba39a13138a11ed2dc6abe19d66773a782a9a7bac8ab1ea6db31b
     af828903ae5003480cfd083ab7db87acbdd76de8691b0dfb5de97c120ca0511c
@@ -225,6 +225,7 @@ They are these ten, by that digest, all on regtest, and no other unsigned offer 
     39f6b27957b3964021e156ecf91380f2aa31e9ec15d5ae89c7ffb0bf2de48229
     e2b04bdd8990b571fc66208be2e86a1beca06ed0157dbb033b3ddf1bcbbff5b5
     6f7769b49abf28c9aeb6175b455af11c3d1f17bbd90ea530f3c6fbee4e409104
+    8c74b25162aedb70fd7f281c74d4c9166f0384ad3cdc8f063cbea898a4e1cc2c
 
 Vector: `recorded_offers.json` (the ledgers, the proofs and what each payment was). An unsigned offer still open
 when its operator or a judge takes this rule is evidence of nothing; the operator still owes the payment (DEP-10
@@ -254,9 +255,55 @@ A key with no seat proves nothing: anyone can make a key, an offer, and a paymen
 that does not hold the ledger's chain from sequence 0 reaches no verdict. A verifier SHOULD make these
 checks before it asks its chain anything.
 
-A seated member can still name a payment hash of its own in the operator's name (DEP-10): an
-invoice carries no signature of the operator's, so the evidence does not show that the operator made it. This
-is a known limit. An operator and a member together can make any offer; that is the operator's own doing.
+An operator and a member together can make any offer or invoice; that is the operator's own doing.
+
+### Uncredited Lightning payments (proposed)
+
+*Proposed 2026-12-16, awaiting a ruling.* Both implementations judge a type 2 proof by this section: to enter
+a dispute on it, as the grounds of a `DisputeEnter`, and in the confiscation.
+
+**The invoice.** The evidence carries the invoice's `payment_hash`, `deposit_id`, `amount_msat`, `cosigner_pubkey`,
+`cosigner_ledger_hash` and `cosign_signature`, the `preimage`, and `operator_signature` (hex). Besides
+§The cosigner, a verifier requires that the preimage hashes to `payment_hash`; that `operator_signature` is
+`accused_pubkey`'s over DEP-10's `invoice_digest`; and that the cosignature is over DEP-10's `cosign_digest` of
+that signature. An absent `operator_signature`, or an empty one, makes the proof invalid, never undecided. When
+present it ends the evidence's bytes in the proof hash, as its hex text.
+
+Before 2026-12-16 the evidence showed only that a seated member had cosigned the invoice. One member
+could cosign one the operator never made, with a preimage of its own or one that a payment between two
+strangers gave it, and the other members disputed an honest operator.
+
+**When the payment was known.** A preimage does not say when it was learned, and whoever pays an invoice
+learns it. So the proof's hash, which holds the preimage, must be in an update that
+
+- is in this ledger's history, at a sequence below `proof_sequence`, signed by the accused;
+- holds the hash as a `TransferLock`'s `transfer_nonce` or a `DeliveryEmbed`'s `request_hash`;
+- has a signed `block_height` at least `W` below that of the update at `proof_sequence`, where
+  `W = max(service_response_blocks, D + 6)`, the one window for every payment (§The payment). `D`, the depth a
+  credit waits for, is 0 here: a payment on the chain can still be undone until it is deep, so its operator waits,
+  and one over Lightning is final when its preimage is out. What is left is the 6 blocks that a cosigner's tip may
+  be from the operator's (DEP-02).
+
+The verifier finds that update in the history itself, the lowest signed height if there are several. The
+broadcast does not have to name it, and a broadcast's word for where it is counts for nothing. An
+embedding on another ledger does not count: no rule ties the link from there to a time after it.
+
+Before 2026-12-16 nothing tied the cited update to the payment. Whoever had paid an invoice that the
+operator credited could cite an update from before the credit, and convict it.
+
+**The credit.** The proof fails if an update at or below `proof_sequence` holds an `InvoiceCredit`, alone or in
+a `Batch`, of that `payment_hash`, to the invoice's `deposit_id`, of at least `amount_msat`. Nothing else
+answers it: not a credit to another deposit nor a smaller one, and not an `InvoiceFulfill`, which debits the
+payer of an invoice of the same ledger.
+
+**One judgement.** A member enters a dispute on such a proof, judges a `DisputeEnter` that carries one, and
+builds the confiscation by this same verdict. (Before, a broadcast of the proof had to name an embedding and a
+`DisputeEnter` carrying it did not; cl-deposits entered on none and took any as grounds.)
+
+**What is not repaid.** Only on-chain payments are recorded as owed (§Confiscation obligations). A confiscation
+on a Lightning proof punishes the operator and pays the depositor nothing. Open.
+
+Vector: `offer_evidence.json` (the `invoice` histories).
 
 ### The payment
 
@@ -545,28 +592,20 @@ it `w` blocks to publish one that is already on the relay.
 
 The 32-byte `proof_hash` is embedded into a ledger chain as wallet-controlled data — typically as the `nonce` field (type 210) in a self-transfer (see DEP-09). Once the operator signs an update containing this hash, the evidence is causally ordered.
 
-Embedding is for evidence that is not itself cryptographic proof of non-conformity, and whose proof depends on when something was known: an uncredited lightning payment (type 2), whose preimage says nothing on its own about when the payment settled, and censorship (DEP-11, DEP-12). A proof whose evidence already is cryptographic proof of non-conformity needs no embedding and no causal chain, and verifiers MUST NOT require one: an uncredited on-chain payment (type 1), a stale or non-conforming co-signature (type 3), a dereliction (type 4, which carries its disclosed original proof and the member's own later signed update), a non-conforming update (type 5), a winner collateral deviation (type 6), an equivocation (two signed updates at one sequence), an unauthorised vault spend (list item 7, wire type 10), an unhonoured obligation (type 11), and an expired quorum (block-anchored). Its evidence verifies on its own, and a quorum member reporting its own operator after the fraud could not embed it anyway: the accused chain now contains the fraud, honest members never co-sign past it, so no causal link to the accused ledger can form.
+Embedding is for evidence that is not itself cryptographic proof of non-conformity, and whose proof depends on when something was known: an uncredited lightning payment (type 2), whose preimage says nothing on its own about when the payment settled, and censorship (DEP-11, DEP-12). A type 2 proof's embedding is part of its evidence and found by its verifier, on the accused's ledger only (§Uncredited Lightning payments, proposed), so no broadcast has to carry one. A proof whose evidence already is cryptographic proof of non-conformity needs no embedding and no causal chain, and verifiers MUST NOT require one: an uncredited on-chain payment (type 1), a stale or non-conforming co-signature (type 3), a dereliction (type 4, which carries its disclosed original proof and the member's own later signed update), a non-conforming update (type 5), a winner collateral deviation (type 6), an equivocation (two signed updates at one sequence), an unauthorised vault spend (list item 7, wire type 10), an unhonoured obligation (type 11), and an expired quorum (block-anchored). Its evidence verifies on its own, and a quorum member reporting its own operator after the fraud could not embed it anyway: the accused chain now contains the fraud, honest members never co-sign past it, so no causal link to the accused ledger can form.
 
 An uncredited on-chain payment dates itself: the payment's confirming block is on the chain, and the proof update is signed by the accused and dated by its own signed `block_height` at least the ledger's `service_response_blocks` later (§The payment), with no credit of the payment at or before it. That is the ordering an embedding would give. (Before 2026-11-04 the reference required an embedding for it and cl-deposits did not, so cl members entered disputes on offer proofs that Rust members refused; the rule below closes that.) Migration evidence (DEP-20 §8.3) is self-evident for the same reason.
 
-**Entering a dispute.** A member MAY enter a dispute, and arm it, on a proof it holds whose evidence verifies (§Verification, which includes the embedding and causal chain only for a type that needs them), after verifying it as §Verify before publishing requires. It MUST NOT refuse one for a missing or placeholder embedding when the type needs none, and a publisher SHOULD omit the embedding of such a proof. Under `grounded-arms-v7` the `DisputeEnter` carries the proof (DEP-02 TLV 345, DEP-03 §Grounded arms), so the grounds it was entered on are judged by the same evidence. Entering is a member's action, never the operator's (§Enter, "The accused never disputes itself"), not a verdict on anyone: this rule holds under every ruleset (DEP-18 §intrinsic changes of october 2026). *Where it forks.* A proof of a faulty update on the disputed ledger forks from the update before the fault: `last_valid_sequence` is the fault's sequence minus one. An equivocation is a fault of the version its quorum did not cosign (2026-12-16): a member whose own chain has the sequence signed twice, and every update through its tip cosigned at the threshold, forks from its tip, so the operator takes no deposit out of the ledger by signing a second version of an old update. Only a member that holds no such chain forks before the sequence signed twice. A proof of an omission (an uncredited on-chain or lightning payment, an unhonoured obligation, a dereliction) or of a lapse (an expired quorum) forks from the disputant's tip: the update it cites as evidence is valid, stays in the disputed history, and the proof must verify from the fork itself (the payment is then recorded as owed, §Confiscation obligations). Which of a dispute's entries gives its fork point: DEP-03 §"Where a dispute starts". (Regtest, 2026-11-04: the reference forked offer-proof disputes before the evidence update, so its own fork could not verify the proof and the payment it disputed over was never recorded as owed.) Vector: `dispute_entry.txt`.
+**Entering a dispute.** A member MAY enter a dispute, and arm it, on a proof it holds whose evidence verifies (§Verification), after verifying it as §Verify before publishing requires. It MUST NOT refuse one for a missing or placeholder embedding, and a publisher SHOULD omit the embedding. Under `grounded-arms-v7` the `DisputeEnter` carries the proof (DEP-02 TLV 345, DEP-03 §Grounded arms), so the grounds it was entered on are judged by the same evidence. Entering is a member's action, never the operator's (§Enter, "The accused never disputes itself"), not a verdict on anyone: this rule holds under every ruleset (DEP-18 §intrinsic changes of october 2026). *Where it forks.* A proof of a faulty update on the disputed ledger forks from the update before the fault: `last_valid_sequence` is the fault's sequence minus one. An equivocation is a fault of the version its quorum did not cosign (2026-12-16): a member whose own chain has the sequence signed twice, and every update through its tip cosigned at the threshold, forks from its tip, so the operator takes no deposit out of the ledger by signing a second version of an old update. Only a member that holds no such chain forks before the sequence signed twice. A proof of an omission (an uncredited on-chain or lightning payment, an unhonoured obligation, a dereliction) or of a lapse (an expired quorum) forks from the disputant's tip: the update it cites as evidence is valid, stays in the disputed history, and the proof must verify from the fork itself (the payment is then recorded as owed, §Confiscation obligations). Which of a dispute's entries gives its fork point: DEP-03 §"Where a dispute starts". (Regtest, 2026-11-04: the reference forked offer-proof disputes before the evidence update, so its own fork could not verify the proof and the payment it disputed over was never recorded as owed.) Vector: `dispute_entry.txt`.
 
-Embedding targets (in order of preference):
-- **Direct**: on the accused operator's ledger
-- **One hop**: on a quorum member's ledger, entangled at next co-signature
-- **Further**: any ledger in the web, waiting for causal propagation
+The embedding is on the accused operator's own ledger. (Earlier drafts also took a quorum member's ledger, entangled at its next co-signature, and any ledger further off. Nothing in a causal link says that it was made after the embedding.)
 
 ## Broadcast
 
 A fraud broadcast (Kind 9101 Nostr event) contains:
 
 - **proof**: the hashable evidence (proof type, accused, ledger_id, evidence)
-- **embedding**: where the hash was placed (ledger_id, sequence, update_hash, field name) — omitted for a proof that is itself cryptographic evidence (see Embedding)
-- **causal_chain**: ordered list of co-signed updates linking the embedding to the accused ledger — omitted with the embedding
-
-Each `CausalLink` is a co-signed update on ledger X whose `member_ledger_hash` comes from ledger Y, proving X happened after Y.
-
-Direct embedding: empty chain. One hop: one link. Longer paths: multiple links.
+- **embedding** and **causal_chain**: optional, and ignored, whatever they hold. Earlier drafts named there where the hash was placed and the co-signed updates that led from it to the accused ledger.
 
 **Verify before publishing.** A node MUST NOT publish a proof, nor enter or arm a dispute on one, that it has not verified as any verifier would (§Verification): from the history, never from the replica state that refused the update. A replica's state can be wrong, for example an update applied twice by two writers; a replay that accepts the update means the fault is the replica's, and the node repairs its replica and accuses no one. Only the published proof is ever judged, so a proof its own author cannot verify is the false accusation every other rule here exists to prevent. (Signet soak, 2026-10-30: a cl replica caught up one ledger from three threads, applied a transfer twice, refused the operator's next balance commitment, and published a NonConformingUpdate and four contagion proofs that every verifier, including its own a few seconds later, rejected.) *Informative.* The replay starts from a checkpoint the node itself replayed, never from its live state: every N updates (1024 in both implementations) a node replays the segment since its previous checkpoint from that checkpoint and compares the result with the state it keeps up to date update by update. A difference is the node's own fault; it replaces its live state with the replay, logs it, and accuses no one. Verifying a proof then replays only from the newest such checkpoint at or before the fault's predecessor, so its cost does not grow with the ledger. There is deliberately no retraction. A node that publishes a false proof has shown that its verdicts cannot be trusted; its standing refusal to cosign that ledger ("we disputed it") keeps it out of that ledger's quorum, which is the right outcome, and a later message saying otherwise would change nothing about that. DEP-22 (draft, parked) describes proofs judged only from signed evidence; it is motivated by verification cost and light verifiers, and is not needed for correctness.
 
@@ -577,22 +616,51 @@ byte-string field in the evidence (block hashes, txids) is lowercase hex. A read
 the earlier array of byte values. A proof that does not parse is logged and dropped, never
 silently ignored. Vector: `proof_json.txt`.
 
+*One reading.* A text is one proof, or it is none, for every reader: in a broadcast, in a `DisputeEnter`, in
+the evidence of an `ObligationRecord` (which the fold reads, so that two readings would be two ledgers), and in a
+proof another proof contains. It is none if
+
+- it is not UTF-8, or an escape in it names half of a character, or it nests more than 127 arrays and objects, its
+  own included, even where what nests is ignored;
+- a number in it, even one that is ignored, is not a whole number from 0 to 2^64-1 written in digits alone (readers
+  round, overflow and underflow the others each in their own way);
+- any object in it names a key twice, after escapes, even where the key is ignored;
+- `proof_type`, `accused`, `ledger_id` or `evidence` is absent, or the evidence is not an object with exactly one
+  variant, one that this section gives the proof's type;
+- a field of the variant is absent, or is not of its kind: text; a whole number written without a point or
+  exponent, in range (heights, `vout`, confirmations and expiries below 2^32, the rest below 2^64); a hash or a
+  DEP-06 type 2 `deposit_id` of the right length; an array of texts.
+
+Optional fields may be absent or `null`: an offer's `min_sats`, `max_sats` and `operator_signature`, an invoice's
+`operator_signature`, a migration's `source_chain`, a vault spend's `challenge_update` and `lapse_block_hash`. An absent `deposit_id` or
+`descriptor` of an offer, and an absent `source_notice_update`, `source_qb_update` or `uncredited_proof` of an
+unhonoured obligation, reads as empty text. A field the variant does not have is ignored. Hex, wherever it is
+judged, is an even number of hex digits and nothing else, and a public key is a compressed point of the curve. A text
+is hashed as its UTF-8, whether it was written in escapes or not. An offer whose `funding_address` is longer than 255 bytes is
+no evidence, since what is signed holds its length in one byte. Vector: `proof_reading.json`.
+
+*Copies.* `proof_hash` does not cover the cosignature, the block or the proof update, so a copy that is refused may have
+the hash of a proof that is true. A verifier MUST NOT drop or refuse a proof because another with its hash failed. One that
+keeps only so many proofs it cannot judge yet MUST NOT lose a true one to a crowd of false ones: whenever it had no room,
+it SHOULD read the ledger's proofs from the relays again, to the end and not only a relay's first answer, until it can judge them.
+
+*Room.* Anybody can make a key, open a ledger and publish a proof that names it, so what a member keeps MUST be bounded by
+the ledgers it cosigns, in bytes as well as in number, and not by the ledgers others name. A member keeps a proof only if, true, it would
+have the member dispute a ledger it cosigns, and counts it against that ledger. It keeps no other: when it comes to cosign a ledger, it
+SHOULD read that ledger's proofs from the relays, to the end. A ledger it fetched only to judge a proof SHOULD be dropped again
+when others take its place, and fetched anew if a proof needs it.
+
 ## Verification
 
-A verifier always checks the proof's own evidence. For a proof that needs embedding (see Embedding), it also:
+A verifier checks the proof's own evidence, and nothing else of a broadcast.
 
-1. Hashes the proof, confirms it matches the nonce at `embedding.sequence`
-2. Walks the causal chain: each link's `source_ledger_id` matches the previous link's `ledger_id`
-3. Confirms the last link reaches the accused ledger
-4. Fetches and verifies signatures on each referenced update
-
-**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; a type that needs an embedding also rests on the embedding's update; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs per accused ledger, preferring those nearest to judgeable when full, SHOULD drop a proof held for an hour unjudged (one that waits for a chain that does not answer is not late), and SHOULD NOT wait on the catch-up while handling other traffic. A proof's hash does not cover all it is judged by (a cosignature, a `proof_sequence`, the chain it carries), so proofs held are told apart by all their fields and not by the hash: the verdict on one, or its presence, MUST NOT end or prevent the wait of another that has its hash. Anyone can make any number of such copies, so those of one hash count as one of the 32, a member SHOULD hold at most 4 of them, and a copy MUST NOT displace any proof. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
+**Judging a proof: missing history is not invalidity.** A proof rests on history: a fault update at sequence N follows the update at N-1 at the latest, so it binds to the ledger only through a replica that holds that predecessor; an omission rests on the accused's update at its proof sequence (`proof_sequence`, or the sequence of its `proof_update`); a contagion, vault-spend, stale-cosignature or dereliction proof rests on the named ledger at the named sequence; QuorumExpired and WinnerCollateralDeviation rest on no ledger sequence. These are the proof's *history needs*. A member whose replica of a ledger the proof rests on has not reached the needed sequence (or that holds no replica of it) cannot judge the proof yet. Such a member MUST NOT treat the proof as invalid; it SHOULD hold the proof, catch that ledger up, and judge it once caught up, and only a proof that fails verification with every need met is invalid. The needs are an upper bound (a fault that skips, signed at T+2 onto T, rests on T), so a member SHOULD also judge a held proof again when its replica advances. Holding is bounded: a member SHOULD hold at most 32 proofs, and at most 256 KiB of them, per ledger it cosigns, preferring those nearest to judgeable when full, SHOULD drop a proof held for two hours unjudged (one that waits for a chain that does not answer is not late), and SHOULD NOT wait on the catch-up while handling other traffic. A proof's hash does not cover all it is judged by (a cosignature, a `proof_sequence`, the chain it carries), so proofs held are told apart by all their fields and not by the hash: the verdict on one, or its presence, MUST NOT end or prevent the wait of another that has its hash. Anyone can make any number of such copies, so those of one hash count as one of the 32, a member SHOULD hold at most 4 of them, and a copy MUST NOT displace any proof. What finds no room is on the relays still: a member SHOULD read the ledger's proofs there again, all of them, within a minute or so of the first that found none, whatever comes in between. Anyone can send any number of proofs under any number of keys, so a member SHOULD bound the share of its time that judging takes and not the number it takes from a sender, SHOULD check what costs little first, and MUST NOT treat a proof as invalid, or drop it, because it takes long to judge. A member asked whether a ledger has a verified proof (the cosigner of a confiscation) that has not read every proof about it MUST answer that it has no verdict, never that there is none. Otherwise delivering a proof ahead of the updates it rests on would strip a briefly lagging member of its standing in the dispute, and a flood of proofs that reach far ahead would be a way to grow its memory. (Regtest, 2026-11-20T08:02:51Z: deposits-rust ref7, about 3 s behind ledger `7341c3d1` at seq 4, received four NonConformingUpdate proofs of a seq-9 fault, refused each for good as "follows an update that is not in this ledger's history", caught up milliseconds later and never judged them again: it never forked, armed or proposed.) Vector: `proof_history_needs.json` (`needs` per evidence type; `verdicts`: `judge`, `park` or `refuse` for given replica tips and verification results).
 
 ## On-chain vs Lightning Evidence
 
 **On-chain** (autonomous): the wallet has all evidence — the offer, signed and cosigned, block height proving confirmations, absence of credit on the ledger. The fraud proof is constructed and embedded without interaction.
 
-**Lightning** (interactive): the wallet has the cosigned invoice but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
+**Lightning** (interactive): the wallet has the invoice, signed and cosigned, but NOT the preimage. The payer must provide the preimage (their receipt of payment). Only then can the wallet verify `SHA256(preimage) == payment_hash` and construct the proof. Without the preimage, the wallet can only flag the invoice as outstanding.
 
 ## Dispute Lifecycle
 
@@ -605,6 +673,8 @@ When a quorum member detects fraud (via Kind 9101 broadcast or direct observatio
 3. Append `DisputeArmed` with a commitment hash (HASH160 of a secret preimage) and target reserves address
 
 A member signs at most one `DisputeEnter` on a proof for all the faults that lie under one `QuorumBegin`, however often a proof arrives. Its fork from such an entry carries every other proof while no `QuorumBegin` later than its fork point is in effect. Once one is, it carries every proof whose `last_valid_sequence` is below that `QuorumBegin`, the same proof again included. Only a fault at or past the `QuorumBegin` in effect opens a new fork. (A custody change ends this: faults of the new custodian are disputed afresh.) (A member whose entry the dispute's fork point has left behind enters again there, DEP-03 §"Where a dispute starts".) Anyone can send a proof again. Signet 5effb9e8, 2026-11-20: four members signed 6 to 9 entries each at one sequence, with an arm behind nearly every one, one for each copy. Vector: `expiry_dispute_ends.json`, its `punitive_fork_reuse` cases.
+
+**What a member entered on, the others judge.** A member that receives another seated member's `DisputeEnter` carrying a proof about that ledger (DEP-02 TLV 345) SHOULD judge that proof as if it had come as a Kind 9101 event, and enter or not by its own verdict. Anyone can publish events of Kind 9101 under a ledger's tag, and a relay gives only its newest few hundred of any one second, so false proofs can hide a true one from a member that did not hear it when it was published. A `DisputeEnter` is signed by the member: nobody else can make one in its name, so one member that heard the proof is enough to tell the rest.
 
 **The accused never disputes itself.** Only a member enters a dispute, and the ledger's operator is not one. A node MUST NOT enter a dispute, or sign a `DisputeEnter`, on a ledger it operates (its key is the ledger's current operator, the custodian after any `DisputeAcquire`), and MUST NOT act on a proof that accuses its own key, whatever the proof's type, ruleset or grounds, and whichever path reached it (a received proof, its own expiry or conformance watch, a restart). Each fork it opened would put a second update under the operator's key at the fork's first sequence, next to the one its own chain carries or will carry, so the fork is an Equivocation proof against itself (§Fraud Proof Types) that any member holding both may publish. A fork a node opened on a ledger it operates is **void**: it is not a dispute and carries no grounds, its holder MUST NOT publish, republish, arm or yield it (a `DisputeYield` is one more update under the same key) and SHOULD discard it, and a member judges the ledger by its chain alone. It does not excuse an equivocation already published: the two updates are still signed, and still a proof against the operator. (Signet soak, 2026-11-19/20: deposits-rust ref4, operator of `5effb9e8`, received a QuorumExpired proof against itself, forked its own ledger at 432509 and signed a `DisputeEnter` at 432510; half an hour later it signed its main chain's 432510. A restart the next morning republished the fork, and four members proved Equivocation.) Vector: `self_dispute.json` (`proof_cases`: an operator that receives a proof against itself opens no fork and signs nothing; `fork_cases`: what a node does at startup with a fork it holds).
 
@@ -1077,6 +1147,16 @@ vault, not left to the winner's goodwill.
   keeps of it. The fold reads a record whose offer carries no `operator_signature`, its cosignature valid over the
   earlier digest (§The offer), since forks recorded before December 2026 hold some; it adds nothing below unless it is
   a recorded offer.
+  *Before the arm, not after it.* What is not on a fork below its arm is not owed by the confiscation. A member
+  therefore reads the Kind 9101 broadcasts under the ledger's tag to their end before it arms, and records each
+  payment they prove. A read that failed, was cut short, or left a proof that its chain cannot judge yet is not
+  "no proofs": the member does not arm on it, and reads again. A silent relay or a crowd of proofs MUST NOT keep it
+  from arming, though: once no more than a third of the arm window (DEP-03) is left, rounded down but at least 2
+  blocks and at most 6, it arms with what it has, and its operator is told. This is a member's conduct; no judge
+  looks at it. (Found 2026-12-17: both implementations took an unanswered read for an empty one and armed at once.)
+  *The same holds for the source of a migration.* What a migration credited is recorded from the source's ledger,
+  which the accused picked when it accepted, and which is as long as the accused likes. A member that has not yet read
+  it to its end does not arm without it before that last third, and MUST NOT let the reading hold up its other duties.
 - **Dangling set.** Over the participants of the eligibility cut, the distinct source
   `QuorumBegin`s (by `new_outpoint_txid`, `migration_vout`) recorded on their forks below their
   `DisputeArmed` that show a migration which paid the accept outstanding at the fork point (§The
