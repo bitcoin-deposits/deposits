@@ -48,8 +48,8 @@ else (ledger validation, relays, fees, UI) and is untrusted by this DEP. The sig
 1. Never sign two different updates at the same `(ledger_id, seq)` (monotonic counter or ledger-
    anchored state; rollback of sealed state MUST NOT allow a second signature).
 2. Never sign a spend of a vault outpoint unless it is (a) a rotation to a `QuorumBegin` the signer
-   has cosigned and that satisfies §4 for every carried deposit, or (b) a confiscation backed by a
-   valid DEP-06 proof.
+   has cosigned and that satisfies §4 for every carried deposit, or (b) the move of a `QuorumRemoval` the
+   signer has signed, every proof it carries verified (DEP-23 §5–6).
 3. Verify header proof-of-work for every chain fact the above relies on.
 4. Never cosign a `QuorumBegin` whose seats do not satisfy the quorum image policy in force (§7):
    the signer checks every other seat's quote itself, so an operator cannot swap an unapproved key

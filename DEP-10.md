@@ -20,7 +20,7 @@ An operator creates a funding offer for a deposit: a bitcoin address where funds
 where `ledger_id` is the 64-character lowercase hex text (ASCII), `offer_id` 32 raw bytes of the
 operator's choosing, `deposit_id` the 16 raw bytes of
 the deposit the offer funds (so the offer names its owner: a proven-uncredited payment is
-owed to that deposit, DEP-06 §Confiscation obligations), `len(address)` one byte and `address` the
+owed to that deposit, DEP-23 §6), `len(address)` one byte and `address` the
 address text (ASCII). The member signs the operator's statement and its signature, so both name one
 set of terms. Since a `deposit_id` is the hash of its descriptor,
 uncredited-payment evidence carries the descriptor and verifiers check it hashes to the bound
@@ -117,8 +117,7 @@ too early stays a conforming update, and replays as one.
 - A member MUST NOT cosign an `OnchainCredit` that names a `funding_address` until its own chain shows
   that output paying that address, worth at least the credited amount, with `D` confirmations; nor
   a `MigrationCredit` of an accept the ledger's operator made (DEP-20 §8.3) until the migration output
-  has them. It answers "not yet", and the operator asks again at a later block. An accept taken over
-  with custody (DEP-06 *Residue*) waits for nothing, and neither does evidence that credits nothing. An
+  has them. It answers "not yet", and the operator asks again at a later block. A `MigrationCredit` that credits nothing waits for nothing. An
   `OnchainCredit` that names no address is the operator's own word, as before.
 - `D` is the network's, the same for everyone. An operator that waits longer than that does so in its own
   time: it is still due by the block DEP-06 counts.
@@ -351,7 +350,7 @@ The operator's own credits (a control command, a buffer fill) are held to the sa
 
 An offer bounds one payment, not how many: every output that pays its address by the deadline is owed a credit (§Completion), so a payer who pays an offer twice can be owed more than the offer's maximum held. The payer parts with real coins to do it; the rule above does not cover that case.
 
-Left there, that case convicts an honest operator: one offer, paid until its credits fill the reserves and then once more, leaves a payment the operator cannot credit, and DEP-06 convicts it on that payment. **Open, for a ruling:** what an offer is owed in total (see deposits' register, "An offer paid again and again"). Until it is ruled, an operator answers such a payment within what is judged today, which is that an `OnchainCredit` names the output and not its amount (DEP-06 §The payment): a payment its room cannot hold in full is credited what the room holds, and one it cannot hold at all is credited 1 msat, out of a slack that its promises and its own credits leave free (**Slack** below; `promised + amount` is held to `reserves` less that). The rest of such a payment stays with the operator on the chain and is owed back to its payer; nothing judges that return. This is operator policy: a verifier reads none of it. It does not extend to what a confiscation left unpaid: an operator that took custody credits that whole (DEP-06 §Confiscation obligations, "Residue"), sizes its reserves for it and for the slack beside it, and holds its room until then; a payment to an offer of its own that is older than its custody waits for that.
+Left there, that case convicts an honest operator: one offer, paid until its credits fill the reserves and then once more, leaves a payment the operator cannot credit, and DEP-06 convicts it on that payment. **Open, for a ruling:** what an offer is owed in total (see deposits' register, "An offer paid again and again"). Until it is ruled, an operator answers such a payment within what is judged today, which is that an `OnchainCredit` names the output and not its amount (DEP-06 §The payment): a payment its room cannot hold in full is credited what the room holds, and one it cannot hold at all is credited 1 msat, out of a slack that its promises and its own credits leave free (**Slack** below; `promised + amount` is held to `reserves` less that). The rest of such a payment stays with the operator on the chain and is owed back to its payer; nothing judges that return. This is operator policy: a verifier reads none of it.
 
 Collateral is not a cap on obligations (DEP-05). `promised` is the operator's own bookkeeping and is not in the ledger: a member asked to cosign an offer or an invoice checks `obligations + amount ≤ reserves` against the ledger it replicates, and the credit itself is judged by DEP-05 when it is cosigned.
 

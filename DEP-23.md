@@ -4,33 +4,22 @@ Status: Draft
 
 ## Abstract
 
-This document specifies the `one-vault-v1` reserves family (DEP-18). A vault in this family is one
+This document specifies the vault of Bitcoin Deposits and how it changes hands. A vault is one
 multisig of the quorum's keys with no timelock, and the operator holds none of them. The only
 authorised spend is a **move**: a transaction to the next vault that every signer rebuilds, byte for
 byte, from one ledger record. A rotation is a move, and so is the removal of a convicted key or of an
 operator that cheated, disappeared or resigned. When the operator is removed the vault stays with the
-quorum, and a later block's hash picks which member operates next. This family has no recovery
-tiers, no custody lottery, no forks by disputants and no pledges.
-
-Vaults of the `cltv-offset-v2` family are not affected. The sections of DEP-03, DEP-05, DEP-06,
-DEP-19 and DEP-20 that this document replaces stay in force for them (§13).
+quorum, and a later block's hash picks which member operates next. Nothing but `T` of its keys opens
+a vault.
 
 ## Specification
 
 ### 1. Ruleset
 
-| ruleset | family | rules |
-|---|---|---|
-| `one-vault-v10` | `one-vault-v1` | this document; and, from the earlier rulesets, the signed header, born expired, the collateral floor and `MissingBalanceCommitment` (DEP-18 §balance-anchor-v6) |
-
-The family's script differs from `cltv-offset-v2`'s, so a ledger enters `one-vault-v10` only by a
-`QuorumBegin` that names it (DEP-18 §QuorumBegin), never by `QuorumUpgrade`. That `QuorumBegin`
-spends the old vault under the old vault's rules. Every key it seats MUST have declared
-`one-vault-v10` (DEP-18 §version negotiation).
-
+These are rules of the `one-vault-v10` ruleset (DEP-18 §one-vault-v10), whose reserves family is
+`one-vault-v1`. Every key a `QuorumBegin` seats MUST have declared it (DEP-18 §version negotiation).
 A spend of a vault is judged by the ruleset of the record that created the vault (DEP-18 §which
-ruleset judges what). The rules of grounded arms, the strict lottery and evidence-carrying yields
-concern a lottery this family does not have. They never apply to a vault of this family.
+ruleset judges what).
 
 Parameters fixed by the ruleset:
 
@@ -80,7 +69,7 @@ The vault is a P2TR output.
 
   `T` is pushed as `OP_1` … `OP_16`.
 - **Commitment leaf** (leaf version `0xc0`): `<ledger_hash> OP_DROP OP_0`, with `ledger_hash` the
-  creating record's (DEP-02 type 42), as in the `cltv-offset-v2` family. It cannot be spent.
+  creating record's (DEP-02 type 42). It cannot be spent.
 - **Tree:** the two leaves at depth 1. The output key is the BIP-341 tweak of the internal key by
   the root.
 
@@ -111,7 +100,7 @@ the recorder's own signature counts when its key is a vault key.
 - A key that holds a valid proof (DEP-06) against another key MUST NOT sign a record, or a move,
   that reaches its number only with that key's signature.
 
-An update of any other kind is cosigned by the members as before. A record that falls short is not
+An update of any other kind is cosigned by the members (§2, DEP-05). A record that falls short is not
 a record: nobody signs its move, and it authorises nothing.
 
 **Notice for new keys.** Each key a `QuorumBegin` seats that the current vault does not have MUST
@@ -122,10 +111,9 @@ the `QuorumBegin`'s `exit_cutoff_height` (or, with none recorded, below its `blo
 first `QuorumBegin` is exempt.
 
 **The move.** A rotation's transaction, fee ladder, reference feerate, ordering and anchor are
-DEP-03's, with these readings:
+DEP-03's:
 
 - `voters`, in `rotation_vsize`, is the number of keys of the vault being spent;
-- nLockTime is 0, and `tier_index` in `rotation_sign` is 0;
 - every rung is signed by keys of the vault being spent, `T` of them on chain, whatever the record
   needed;
 - a key signs the rungs of a record only once the record is final, and only if they are, byte for
@@ -175,7 +163,7 @@ takes it. A `QuorumRemoval` that fails one is non-conforming, and its signers ar
 4. Reason 3: the record's `block_height` is at or above `quorum_expiry`, and no `QuorumBegin` of the
    ledger has a later expiry.
 5. Reason 4: the operator recorded a `LedgerWindDown` (DEP-20 §9), its final rotation height has
-   passed, and no receiver took the remaining deposits. The removal stands in for the lottery output
+   passed, and no receiver took the remaining deposits. The removal ends the wind-down.
    of DEP-20 §9.
 6. The keys left, the amounts and the rungs are those §5 and §6 give.
 
@@ -355,7 +343,7 @@ succession would tell the runner-up whom to attack.
 
 ### 10. Proofs
 
-Proof types 1 to 5, 8 and 9 (DEP-06) are unchanged. Under this family:
+The proof types are DEP-06's. This section says how each reads against a vault and its records.
 
 - **`UnauthorizedVaultSpend` (10).** A spend of a vault is authorised only if it is, byte for byte
   without its witnesses, a rung that the judge rebuilds from a `QuorumBegin` or `QuorumRemoval` on the
@@ -373,17 +361,15 @@ Proof types 1 to 5, 8 and 9 (DEP-06) are unchanged. Under this family:
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
   own `DisputeEnter` (§5), on its declared ledger, within `dispute_response_blocks` by that ledger's
   heights.
-- **`VaultSignatureRefusal` (12, new).** Against a key of a vault, for a final record `R` whose move
+- **`VaultSignatureRefusal` (12).** Against a key of a vault, for a final record `R` whose move
   has not confirmed. The evidence is `R`; an update the accused signed, as operator or cosigner,
   whose causal chain reaches `R` (DEP-19 §8), at height `v`; and an update the accused signed at a
   height of at least `v + dispute_response_blocks`. It is answered, at any time, by the accused's
   signatures on `R`'s rungs, and it lapses when any authorised move of that vault confirms. An
   answered or lapsed proof convicts nobody. A key that signs nothing anywhere is absent, not
   convicted.
-- **`QuorumExpired` (6), `QuorumInactive` (DEP-19 §3).** Not proofs here: §5's `vacate_reason`
-  replaces them.
-- **`WinnerCollateralDeviation` (7), `UnhonouredObligation` (11).** Do not exist here: there is no
-  claim, and the removal credits what is owed.
+- **A lapsed quorum and an inactive operator are not proven.** They are §5's `vacate_reason` 3 and
+  2, attested by the vault's keys.
 
 **Finality for a payee.** A payment is final for its payee once one more cosigned update follows it.
 Until then a quorum that signed two versions may leave it on the losing one without exposing a
@@ -423,20 +409,6 @@ group.
   collateral it can see on chain, and, where a draw is shown, that the new keys are the draw's.
 - **Standbys** SHOULD NOT share hosting or software with members: keys that fail together are how
   a vault is lost.
-
-### 13. What does not apply to this family
-
-| Where | Not used by `one-vault-v1` | In its place |
-|---|---|---|
-| DEP-03 §Spending Tiers | tiers 1 to 3 and their timelocks; the operator's key in the script | §3 |
-| DEP-03 §Custody Lottery | all of it | §§5 to 9 |
-| DEP-05 §Lifecycle, §Cosignature Threshold | the schedule after expiry, the answer floor | §2, §4 |
-| DEP-06 §Dispute Lifecycle | forks, arms, confiscation, reveal, claim, yields, re-arm rounds, sweeps, obligation records, the race | §§5 to 9 |
-| DEP-02 | `DisputeArmed`, `DisputeYield`, `DisputeAcquire`, `ObligationRecord` are invalid on a ledger of this family | `QuorumRemoval`, `OperatorSeat` |
-| DEP-04 | reveals, inactivity attestations, and the lottery, sweep and acquisition signing requests | `rotation_sign` for both kinds of move |
-| DEP-11 | `dispute_arm_blocks` | §1's parameters |
-| DEP-19 §§1 to 4, §10 | inactivity attestation and proof; the composition rules | §5 reasons 2 and 3; §12 |
-| DEP-20 §9 | the lottery output of a wind-down with no receiver | §5 reason 4 |
 
 ## Limits
 

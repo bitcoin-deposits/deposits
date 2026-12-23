@@ -40,7 +40,7 @@ Both checks read the **pre-state** deposit (its `balance` and `last_fee_assessme
 - **`FeeWindowNotElapsed`** — `block_height < last_fee_assessment + frequency_blocks`. Operators cannot accelerate assessment past the cadence the depositor accepted at open.
 - **`FeeExceedsAssessment`** — `amount` exceeds the one-period assessment due for the pre-state deposit at `block_height` (`amount > calculate_fees_due(pre_state, block_height)`, where `calculate_fees_due` applies the cap above). The operator MAY collect less — rounding, or a partial sweep when the balance can't cover a full period — but never more. This bounds operator over-billing at the consensus layer: cosigners independently recompute the cap and refuse to sign an over-large fee, rather than trusting the amount the operator put in the op.
 
-  **A rule of every ruleset.** It was first shipped version-gated (ruleset `fee-cap-v3`, DEP-18), so that an upgraded node would not fault an operator that over-collected under an earlier one. With the earlier rulesets retired, an uncapped `FeeCollect` was simply an operator taking any amount from any deposit once per window, unchecked by anyone (FINDINGS L6), so the cap now applies to every ledger. `last_fee_assessment` starts at the deposit's open block (the ledger's `genesis_block` if that is 0). Vector `fees_due.txt`.
+  **A rule of every ruleset.** Without it a `FeeCollect` would be an operator taking any amount from any deposit once per window, unchecked by anyone. `last_fee_assessment` starts at the deposit's open block (the ledger's `genesis_block` if that is 0). Vector `fees_due.txt`.
 
 ## Per-Transfer Fees (TransferFeeSchedule)
 

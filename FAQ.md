@@ -9,21 +9,21 @@ current state: 100% me running everything. hoping to shake out the remaining bug
 
 ## q: what happens when dishonest parties steal funds?
 
-a: the basic construction is that the operator updates the ledger, but a quorum controls the on-chain collateral/reserves utxo. if the operator makes invalid updates, the quorum confiscates their collateral and sends the reserves to a random quorum member, who will assume responsibility for the ledger
+a: the basic construction is that the operator updates the ledger, but a quorum controls the on-chain collateral/reserves utxo. the operator holds no key to it. if the operator makes invalid updates, the quorum removes them: their collateral is forfeited, the reserves stay in the quorum's vault, and a quorum member picked at random assumes responsibility for the ledger
 
-if quorum members themselves are dishonest or do not reassign reserves in a timely manner, the quorums on their own ledgers will find out, and confiscate their collateral and reassign their reserves
+if quorum members themselves are dishonest, or keep signing elsewhere while refusing to sign what the ledger requires, that is provable too: they are removed from the vault, and the quorums on their own ledgers will find out, forfeit their collateral and reassign their ledgers
 
 the essential question is: for how many layers does this scale? the honest answer is that collateral alone does not bound an organised coalition; quorum composition does. a coalition must fill every seat an operator did not anchor with someone they trust. the protocol makes composition visible and gives everyone the same record to judge it by
 
 ## q: how does the quorum reassign ledgers?
 
-a: quorums are composed of other operators running their own ledger that is at least half the size as the validated ledger. quorums have odd-numbered membership, realistically 3, 5, or 7 members. a majority of the quorum is required to co-sign updates (operate), and a majority is required to reassign a ledger (confiscate)
+a: quorums are composed of other operators running their own ledgers, ideally drawn at random in proportion to their collateral. a quorum has 3, 5, or 7 members, plus 2 or 4 standbys who hold a vault key but only sign when the vault moves. a majority of the members is required to co-sign updates (operate), and a majority of all the vault's keys (3 of 5, 5 of 9, 6 of 11) is required to move the vault or remove the operator
 
-the ledger is assigned to one of the quorum members based on a commit-reveal lottery. before committing, each participating quorum member creates their own fork of the ledger, declares replacement collateral, and organizes a quorum. after the commitment transaction, participants reveal their pre-image and a winner is determined. the operators who lost close their fork with "yield", and the winner continues their fork with "acquire". then the quorum members spend the confiscated reserves along with the replacement collateral into a new quorum
+to remove an operator, one of the vault's keys writes a removal record on the ledger, carrying the fraud proof if there is one, and the majority signs it. the record names exactly one transaction, which every signer rebuilds for themselves: it moves the vault to the remaining keys and pays out the operator's collateral. once that confirms, the hash of a later block picks which member operates next, so nobody can know the successor beforehand. the winner takes the seat, organizes a quorum that doesn't include their own key, and rotates the vault into it along with collateral of their own. if they don't, a later block picks someone else
 
 ## q: that sounds complicated
 
-a: yes. it makes honesty more profitable than dishonesty, sustains control of wallet funds when dishonesty happens anyway, and allows honest operators to leave without rugging anyone. without proof of fraud, the necessary reserves are confiscated but the rest of the utxo is sent back to the operator
+a: yes. it makes honesty more profitable than dishonesty, sustains control of wallet funds when dishonesty happens anyway, and allows honest operators to leave without rugging anyone. with proof of fraud, the operator's collateral is split equally among the quorum keys that weren't caught too. without proof of fraud, the reserves stay in the vault and the rest of the utxo is sent back to the operator
 
 ## q: what if the winning operator becomes dishonest?
 

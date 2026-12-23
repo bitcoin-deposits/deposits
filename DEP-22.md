@@ -25,8 +25,8 @@ applied one transfer twice. The operator's next update, at sequence 103515, was 
     TRANSFER-COMPLETE: deposit 5147f50b… declared (515349, 0), holds (0, 0)
 
 cld1 published a `NonConformingUpdate` against the operator and contagion proofs against three
-cosigners, and entered and armed a dispute. Every other verifier rejected the proofs, but the
-dispute could not be withdrawn and cld1 refused that ledger's cosigning for good.
+cosigners, and acted on them. Every other verifier rejected the proofs, but cld1 refused that
+ledger's cosigning for good.
 
 "Holds 181,966,874" is a number cld1 computed, not evidence anyone signed. DEP-06's
 verify-before-publish rule (a replay from history before publishing) narrows the window, but it
@@ -34,9 +34,9 @@ still trusts the verifier's replay. The 2026-10-31 fee-window incident had the s
 reference implementation's replicas held a fee baseline of 0 and judged a `FeeCollect` against
 it (DEP-07). Every rule judged against replayed state can convict on a verifier's bug.
 
-The principle, already applied to vault spends (DEP-06 §Spend challenge) and confiscations
-(byte-identical rebuild), is extended here to every state-dependent rule: **a dispute rests only
-on a proof that cannot be wrong**, and a proof cannot be wrong when every quantity in it is
+The principle, already applied to vault spends (DEP-06 §Spend challenge) and to a vault's moves
+(byte-identical rebuild, DEP-23 §4), is extended here to every state-dependent rule: **a removal
+rests only on a proof that cannot be wrong**, and a proof cannot be wrong when every quantity in it is
 signed by the accused.
 
 ## Specification
@@ -67,8 +67,8 @@ Each touched item carries, in the update that touches it, a **commitment**:
 
     commitment = item_kind (1) || item_key (32) || prev_ref (40) || state_hash (32)
     prev_ref   = prev_sequence (8 LE) || prev_content_id (32)
-    content_id = tagged_hash("deposits/content/v7", cosign_data)
-    state_hash = tagged_hash("deposits/item/v7", canonical item state, §3)
+    content_id = tagged_hash("deposits/content/v11", cosign_data)
+    state_hash = tagged_hash("deposits/item/v11", canonical item state, §3)
 
 `content_id` is over `cosign_data` (DEP-02 §Signing), so it is the same for every variant of an
 update with a different set of cosignatures. A pointer over `chain_hash` would break whenever
@@ -158,8 +158,8 @@ how earlier history is judged).
 
 ### 6. Activation
 
-A new DEP-18 ruleset, `commitment-chain-v7`, in the `cltv-offset-v2` family (no script change).
-Its rules are `balance-anchor-v6`'s plus §2–§5. A ledger reaches it by `QuorumBegin` or
+A new DEP-18 ruleset, `commitment-chain-v11` (no script change).
+Its rules are `one-vault-v10`'s plus §2–§5. A ledger reaches it by `QuorumBegin` or
 `QuorumUpgrade`. The moving update carries:
 
 | Type | Name | Size | Content |
@@ -171,22 +171,22 @@ The snapshot is the operator's cosigned assertion. A wrong snapshot is judged un
 ruleset, by replay, which is the last place replay convicts. After the move, a ledger never
 needs replay to convict again.
 
-Operator policy (DEP-18 §operator policy): name v7 when every member declares it. Otherwise keep
+Operator policy (DEP-18 §operator policy): name v11 when every member declares it. Otherwise keep
 the current ruleset.
 
 ### 7. Interactions
 
-- **Forks and disputes.** Item fork proofs (§4.2) compare only updates by the same operator. A
-  disputant's fork continues the items from the fork point under its own key. That's not a fork
-  of the operator's chain, and a winner's updates after `DisputeAcquire` continue each item from
-  its last pre-fork commitment, pointing back across the custody change.
+- **Removal and succession.** Item fork proofs (§4.2) compare only updates by the same key. A
+  `QuorumRemoval` and an `OperatorSeat` (DEP-23) are a vault key's updates, not the operator's:
+  they commit the items they touch like any other update. A successor's updates continue each
+  item from its last commitment, pointing back across the change of operator.
 - **Rotations.** A `QuorumBegin` touches only the ledger item (governing quorum, ruleset). Deposit
   and lock chains run through it unchanged.
 - **Migration (DEP-20 §8.3).** A migrated deposit's first commitment on the receiver is a creation
   commitment whose state includes the source's committed state. Pointing back across ledgers to
   the source's last commitment would let the receiver's state be checked against the source's
   signed state (open question 4).
-- **Confiscation.** The rebuild reads obligations from the fork point's ledger item and the
+- **A removal's move.** The rebuild (DEP-23 §6) reads obligations from the ledger item and the
   deposits' committed states, signed values rather than a replayed total.
 - **Recovery.** With every item committed, a surviving suffix that holds each item's latest
   commitment states all obligations. This extends DEP-02's recovery guarantee from balances to
@@ -215,19 +215,19 @@ Classes: **(a)** judged from signed evidence only; **(b)** judged against derive
 today" is what both implementations do (deposits-rust `proves_non_conformance`, cl
 `cf:violation`).
 
-| Rule (source) | Class now | Convicts today | Literal form under v7 |
+| Rule (source) | Class now | Convicts today | Literal form under v11 |
 |---|---|---|---|
-| Header: height decreases, no block hash (DEP-02) | a (predecessor and fault) | yes, v5+ | unchanged: two signed updates |
+| Header: height decreases, no block hash (DEP-02) | a (predecessor and fault) | yes | unchanged: two signed updates |
 | Sequence skip/rewind (DEP-02) | a | yes | unchanged |
 | `ZeroAmount`, `EmptyDestination`, `ExpiryPassed` | a (one update) | yes | unchanged: b alone |
-| `MissingBalanceCommitment` (DEP-02, v4/v6) | a, given the ruleset | yes | b plus the ledger item's ruleset |
+| `MissingBalanceCommitment` (DEP-02) | a, given the ruleset | yes | b plus the ledger item's ruleset |
 | `BalanceCommitmentMismatch` (DEP-02) | **b** | yes | transition proof on the deposit item (the F case) |
 | Insufficient balance / lock not found / unknown deposit (`StateMachineRejected`) | **b** | yes | transition proof on the deposit or lock item. A lock resolved twice is an item fork proof |
 | `InvalidWitness` (DEP-16 authorisation) | **b** (current descriptor) | yes | transition proof: descriptor commitment in the deposit state |
 | `FeeWindowNotElapsed`, `FeeExceedsAssessment` (DEP-07) | **b** (baseline, balance, schedule) | yes, every ruleset | transition proof: baseline, balance and schedule are in the deposit state |
 | `NonceReplay` (DEP-17) | **b** (nonce index) | yes | pair proof with a pointer path (§4.3) |
 | `InsufficientReserves` | **b** (totals) | yes | transition proof on the ledger item (total obligations) |
-| `CollateralBelowFloor` (DEP-05) | a, with the members' declarations carried | yes, v5+ | carry the seated members' `QuorumAddMember`s |
+| `CollateralBelowFloor` (DEP-05) | a, with the members' declarations carried | yes | carry the seated members' `QuorumAddMember`s |
 | Quorum expiry within commitments; born expired (DEP-05) | a | yes | unchanged |
 | Ruleset unknown / family / undeclared (DEP-18) | b (current ruleset), a (declarations) | yes | ledger item gives the current ruleset; declarations carried |
 | Descriptor validity (DEP-16) | refusal only | no | unchanged (refusal only) |
@@ -237,17 +237,14 @@ today" is what both implementations do (deposits-rust `proves_non_conformance`, 
 | Uncredited on-chain/Lightning payment (proof 1, 2) | c (no credit within the accused's chain) | yes | contiguous signed segment carried in the proof (literal, no replica). A credit index item would shorten it (open question 5) |
 | Stale cosignature (3) | a | yes | unchanged |
 | Dereliction (4, DEP-19) | c (no rebuttal known) | yes | unchanged: a rebuttal always wins |
-| `QuorumExpired` (6) | c (no later `QuorumBegin`) | respectful only | ledger item's governing quorum and the block; a later `QuorumBegin` rebuts |
-| Winner collateral deviation (7) | a | yes | unchanged |
 | `Equivocation` (8) | a | yes | unchanged |
-| Unauthorised vault spend (10) | a (unanchored), c (lapsed challenge) | yes, v5+ | unchanged |
-| Unhonoured obligation (11) | c, plus derived residue | yes | segment, with residue from the confiscation transaction and committed deposit states |
+| Unauthorised vault spend (10) | a (unanchored), c (lapsed challenge) | yes | unchanged |
 | Censorship (DEP-11/12) | c | no caller today | segment form |
 | Cosign refusal, late cosignatures, seating guidance (DEP-05/19) | policy | no | unchanged |
 
 ## Worked example: the F case
 
-Under v7, the operator's update b at sequence 103515 completes transfer T from source S to
+Under v11, the operator's update b at sequence 103515 completes transfer T from source S to
 destination D. For each of S, D and T it commits a `prev_ref` to that item's previous commitment:
 
 - for S and T, typically the `TransferLock` that opened T, call it a, which committed S =

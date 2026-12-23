@@ -24,40 +24,42 @@ When a `TransferLock` is appended with a `timeout_height`, the operator must app
 ### Transfer and Exit-Request Processing
 On-chain withdrawal is not an obligation (DEP-20 §1); the obligations here are ledger-internal requests and `ExitRequest` acceptance. When a wallet's signed request is not processed by the operator, the wallet may escalate through certified delivery (see DEP-12). A quorum member embeds the request hash in their own ledger via `DeliveryEmbed`. The `service_response_blocks` clock starts at the embed's `block_height`. If the operator's ledger advances past the deadline without a corresponding operation, the combination constitutes a censorship proof.
 
-`service_response_blocks` is a per-quorum parameter recorded in `QuorumAddMember`. Which member's value governs is DEP-05 §Member Terms' rule. The same clock bounds a lottery winner's rotation into a new quorum (DEP-06 §Phase 4, "The acquirer's rotation").
+`service_response_blocks` is a per-quorum parameter recorded in `QuorumAddMember`. Which member's value governs is DEP-05 §Member Terms' rule.
 
 Without this obligation, an operator could hold deposits hostage — refusing to process withdrawals without it being non-conforming. This is the provable service-level guarantee.
 
 ### Defence against manufactured lateness
-Members who co-sign other updates while withholding the one that satisfies a clock (a credit, a `TransferFail`, an escalated request) can make an operator provably late. An operator SHOULD NOT sign any update whose `block_height` would complete a proof against them while the required operation is un-cosigned; stalling is respectful and returns collateral, signing is punitive. The withheld co-signature is provable under DEP-19 §9.
+Members who co-sign other updates while withholding the one that satisfies a clock (a credit, a `TransferFail`, an escalated request) can make an operator provably late. An operator SHOULD NOT sign any update whose `block_height` would complete a proof against them while the required operation is un-cosigned; stalling returns collateral (a removal for inactivity), signing forfeits it. The withheld co-signature is provable under DEP-19 §9.
 
 ### Fee Collection
 Fee collection is at the operator's discretion within the `frequency_blocks` period. Skipping or delaying collection is not non-conforming — it reduces operator revenue but does not affect depositor funds. Quorum members may decline to co-sign for operators who do not collect fees, as uncollected fees create accounting discrepancies.
 
 ### Activity
-An operator whose ledger has had no co-signed update for `inactivity_blocks` (DEP-19) may have custody moved by a quorum majority through the respectful path. Silence is not non-conforming and returns collateral, but it is not free of consequence: the ledger is reassigned. The operator can always break silence with `FeeCollect`, a self-transfer, or an empty batch.
+An operator whose ledger has had no co-signed update for `inactivity_blocks` (DEP-19) may be removed by the vault's keys (DEP-23 §5, reason 2). Silence is not non-conforming and returns collateral, but it is not free of consequence: the ledger passes to a successor. The operator can always break silence with `FeeCollect`, a self-transfer, or an empty batch.
 
 ### Quorum Rotation
-The operator should append a new `QuorumBegin` before `quorum_expiry` to keep the full strict-majority cosign protection active. Signing **value-moving** updates after `quorum_expiry` without a new `QuorumBegin` is non-conforming — the operator is operating without the bilateral agreement the protocol requires. This is provable: any co-signed value-moving update with `block_height >= quorum_expiry` on a ledger without a subsequent `QuorumBegin` constitutes evidence.
+The operator should append a new `QuorumBegin` before `quorum_expiry`. Signing **value-moving** updates after `quorum_expiry` without a new `QuorumBegin` is non-conforming — the operator is operating without the bilateral agreement the protocol requires. This is provable: any co-signed value-moving update with `block_height >= quorum_expiry` on a ledger without a subsequent `QuorumBegin` constitutes evidence.
 
-A post-expiry `QuorumBegin` itself is **not** non-conforming: it is the operator's degraded self-rescue path, valid at the tier-keyed cosignature threshold in DEP-05 §Lifecycle. Successfully appending such a `QuorumBegin` (and confirming the matching on-chain rotation TX) resets the lifecycle and re-opens normal value-moving operation.
+A post-expiry `QuorumBegin` itself is **not** non-conforming: it is the operator's self-rescue, signed by the vault's keys like any other (DEP-05 §Cosignature Threshold). Successfully appending such a `QuorumBegin` (and confirming the matching on-chain rotation TX) re-opens normal value-moving operation. Until it is recorded, the vault's keys may remove the operator as expired (DEP-23 §5, reason 3).
 
-**Rotating without a silent member** (every ruleset; it judges nothing; ruled 2026-11-10: "permissionless means letting people gfy"). A member's consent is needed only to seat it. No rule asks an operator to wait for a member it does not re-seat, and an operator MUST NOT let one silent member expire its whole quorum:
+**Rotating without a silent member** (ruled 2026-11-10: "permissionless means letting people gfy"). A member's consent is needed only to seat it. No rule asks an operator to wait for a member it does not re-seat, and an operator MUST NOT let one silent member expire its whole quorum:
 
-- **Who chooses:** the operator. The new quorum is exactly the set its `QuorumBegin` seats. Members do not compute it; they validate that `QuorumBegin` as any other (DEP-05: its size, its cosignature threshold under the *current* quorum, each seated member's `QuorumAddMember`, the expiry bound). Nothing requires a member of the old quorum to appear in the new one, and a validator MUST NOT refuse a `QuorumBegin` for leaving one out.
+- **Who chooses:** the operator. The new quorum is exactly the set its `QuorumBegin` seats. Members do not compute it; they validate that `QuorumBegin` as any other (DEP-05: its shape, the signatures of the *current* vault's keys, each seated key's `QuorumAddMember`, the expiry bound). Nothing requires a member of the old quorum to appear in the new one, and a validator MUST NOT refuse a `QuorumBegin` for leaving one out.
 - **When:** an operator asks every member it means to re-seat for a fresh `QuorumAddMember` from its rotation margin on (local policy). From `drop_margin` blocks before `quorum_expiry` (local policy; the suggested default is half the rotation margin, and at least 72 blocks), it stops waiting: it rotates with the members whose consent it holds, and it drops a member whose consent has not arrived. A drop needs no fault: silence is not non-conforming (§Co-signing), it only costs the member its seat.
-- **Size:** the new quorum is the largest valid size (DEP-05 §Size policy: 3, 5 or 7) the consenting members allow. With more consents than that size, the operator keeps the members already seated first (continuity), then candidates in the order they consented, and removes the rest from the staged set (`QuorumRemoveMember`). It MAY recruit replacements (candidates that consent) to reach a larger size.
-- **Minimum:** fewer than three consenting members seat no quorum. The ledger then runs into the expiry cascade (DEP-05 §Lifecycle), where the degraded tiers let the remaining members rotate, or confiscate respectfully.
+- **Size:** the new quorum is the largest shape (DEP-23 §2: 3 members and 2 standbys, 5 and 4, or 7 and 4) the consenting keys allow. With more consents than that shape, the operator keeps the keys already seated first (continuity), then candidates in the order they consented, and removes the rest from the staged set (`QuorumRemoveMember`). It MAY recruit replacements (candidates that consent) to reach a larger shape; a key the vault does not have needs notice and one more signature (DEP-23 §4).
+- **Minimum:** fewer than five consenting keys seat no quorum. The ledger then runs to `quorum_expiry`, from which the vault's keys may remove the operator as expired (DEP-23 §5).
 
 (Signet soak, 2026-11-07: every rotation of ledger A waited on cld2's consent, which never arrived in time, for five hours; A's quorum expired, and so did ten others behind it.)
 
 ## Quorum Member Obligations
 
 ### Co-signing
-Co-signing timeliness is not protocol-enforced. A slow or unresponsive member will not be selected for the next quorum. The degraded spending path in the reserves tapscript (see DEP-03) allows the remaining members to rotate without the missing member.
+Co-signing timeliness is not protocol-enforced. A slow or unresponsive member will not be selected for the next quorum. A vault's records and moves need `T` of its keys (DEP-23 §4), so the remaining keys rotate without the missing member.
 
-### Dispute Participation
-When valid fraud evidence is embedded in the causal chain and a quorum member's ledger has updates after the evidence block, the member must initiate a dispute. Failure to act while remaining active is provable: the fraud proof hash was embedded at block N, the member's ledger has updates after block N + `dispute_response_blocks`, and no dispute was initiated.
+### Proofs
+When a valid proof against the operator or a key of a ledger a member serves becomes causally visible to the member, it must record a `DisputeEnter` carrying the proof on its own declared ledger (DEP-23 §5). Failure to act while remaining active is provable: the member cosigned with a tip that reaches the proof, its own ledger has updates more than `dispute_response_blocks` later, and none of them is its `DisputeEnter` (DEP-19 §6).
+
+A key of a vault must also sign the move of a final record that passes its checks within `dispute_response_blocks` (DEP-23 §4). Not answering while remaining active is provable (DEP-23 §10, `VaultSignatureRefusal`).
 
 `dispute_response_blocks` is a per-quorum parameter recorded in `QuorumAddMember`, so all parties agree on the obligation at join time. Shorter values increase responsiveness requirements; longer values are more forgiving but delay recovery.
 
@@ -65,18 +67,18 @@ When valid fraud evidence is embedded in the causal chain and a quorum member's 
 A member MUST retain the full update history of every ledger it co-signs for and MUST serve it on request (DEP-04 §Request Actions, `ledger_history`). Relays are a cache, not the record. Refusal is not slashable but is observable and is the same signal as a refused embed (DEP-12).
 
 ### Collateral Maintenance
-The collateral portion of the operator's UTXO must be preserved through `quorum_expiry`. Co-signers MUST reject any operation that would reduce the UTXO value below `reserves_amount_msats + collateral_amount_msats`, except a `QuorumBegin` whose exit outputs reduce reserves and obligations by the same amount (DEP-20 §3). If the UTXO is spent by any script path to outputs that are not a recorded rotation or a proof-backed confiscation, every signer in the witness is accused under DEP-06 proof type 7 (wire type 10). This covers every script path, the operator's solo path included, and a quorum majority spending to itself alike.
+The collateral portion of the operator's UTXO must be preserved through `quorum_expiry`. Co-signers MUST reject any operation that would reduce the UTXO value below `reserves_amount_msats + collateral_amount_msats`, except a `QuorumBegin` whose exit outputs reduce reserves and obligations by the same amount (DEP-20 §3). If the UTXO is spent by anything but the move of a record on its ledger (DEP-23 §4), every signer in the witness is accused of `UnauthorizedVaultSpend` (DEP-06, wire type 10). A quorum majority spending to itself is covered alike.
 
 ## Wallet Obligations
 
 ### Evidence Retention
 Wallets should retain cosigned offers and invoices until the corresponding credit appears or the deadline expires. This is not a protocol obligation — it is in the wallet's self-interest. Without evidence, the wallet cannot prove fraud.
 
-### Dispute Detection
-Wallets should periodically verify co-signatures on ledger updates. When co-signatures are absent or invalid, the wallet should query for dispute events and replay history to identify custody changes.
+### Removal Detection
+Wallets should periodically verify co-signatures on ledger updates. When co-signatures are absent or invalid, the wallet should query for the ledger's `QuorumRemoval` and `OperatorSeat` records and replay history to identify a change of operator.
 
 ### Fund Distribution
-Wallets should distribute funds across operators with non-overlapping quorum members. A deposit is only as available as its operator, and the protocol bounds a hold only by `inactivity_blocks` (majority live) or the expiry tiers (fewer live). Distribution is the depositor's defence against unavailability; it is advice, and it does not help against members who fail together.
+Wallets should distribute funds across operators with non-overlapping quorum members. A deposit is only as available as its operator, and the protocol bounds a hold only by `inactivity_blocks`, and only while `T` of the vault's keys are live. Distribution is the depositor's defence against unavailability; it is advice, and it does not help against members who fail together.
 
 ## Timeline Summary
 
@@ -88,8 +90,9 @@ Wallets should distribute funds across operators with non-overlapping quorum mem
 | Transfer / exit-request processing | Operator signs past `DeliveryEmbed block_height + service_response_blocks` without processing embedded request | Yes |
 | Exit inclusion | Rotation omits an `ExitRequest` due under its cutoff (DEP-20 §3) | Yes (`NonConforming` against signers) |
 | Quorum rotation | Operator signs a value-moving update past `quorum_expiry` without a subsequent `QuorumBegin` | Yes |
-| Activity | No co-signed update for `inactivity_blocks` | Attested by quorum majority (respectful) |
-| Dispute response | Member active after `evidence_block + dispute_response_blocks` | Yes |
+| Activity | No co-signed update for `inactivity_blocks` | Attested by the vault's keys (removal, stake returned) |
+| Proof entry | Member active past `dispute_response_blocks` after a proof became visible to it, with no `DisputeEnter` of its own | Yes |
+| Move signature | Vault key active past `dispute_response_blocks` after a final record became visible to it, its rungs unsigned | Yes |
 | Collateral maintenance | UTXO reduced below reserves + collateral | Yes |
 | Fee collection | Within `frequency_blocks` | No (advisory) |
 | Co-sign response | Timely | No (advisory) |
@@ -101,20 +104,19 @@ The following timing parameters are recorded in `QuorumAddMember` so that all pa
 
 | Parameter | Description | Suggested Default |
 |---|---|---|
-| `dispute_response_blocks` | Blocks before a member must respond to embedded fraud evidence | 144 (~1 day) |
-| `dispute_arm_blocks` | Blocks after `DisputeEnter` during which members must arm | 144 (~1 day) |
+| `dispute_response_blocks` | Blocks a member has to enter a proof it can see, and a vault key to sign a final record's move | 144 (~1 day) |
 | `service_response_blocks` | Blocks before an unprocessed signed request becomes provable censorship | 72 (~12 hours) |
 | `max_transfer_timeout_blocks` | Maximum `timeout_height` distance for `TransferLock` | 1008 (~1 week) |
-| `inactivity_blocks` | Blocks without a co-signed update before a majority may attest inactivity (DEP-19) | 144 (~1 day) |
+| `inactivity_blocks` | Blocks without a co-signed update before the quorum may remove the operator as inactive (DEP-19) | 144 (~1 day) |
 | `cosign_response_blocks` | Blocks to co-sign or refuse a causally visible proposal (DEP-19 §9) | 72 (~12 hours) |
 | `exit_cutoff_margin_blocks` | Latest an exit cutoff may sit before its rotation block (DEP-20 §3) | 144 (~1 day) |
 | `dormancy_blocks` | Inactivity before a deposit enters the dormancy bucket (DEP-20 §8) | 26280 (~6 months) |
 | `dormancy_amount_msats` | Bucket split between on-chain spin-out and migration (DEP-20 §8) | 10 × 34 vB × `reference_feerate_sat_vb` from the last `QuorumBegin` |
 | `dormancy_notice_blocks` | Notice before a dormancy rotation (DEP-20 §8) | 2016 (~2 weeks) |
 
-## Parameters of the `one-vault-v1` family
+## Fixed Parameters
 
-Fixed by the ruleset, not negotiated per quorum (DEP-23 §1). `dispute_arm_blocks` is unused there.
+Fixed by the ruleset, not negotiated per quorum (DEP-23 §1).
 
 | Parameter | Description | Value |
 |---|---|---|
@@ -122,17 +124,16 @@ Fixed by the ruleset, not negotiated per quorum (DEP-23 §1). `dispute_arm_block
 | `succession_blocks` | One round of succession: a drawn key seats itself and stages a quorum within it | 144 (~1 day) |
 | `key_notice_blocks` | A new key's `QuorumAddMember` precedes the exit cutoff of the rotation that seats it by at least this | 144 (~1 day) |
 
-Under that family: a vault key answers a signing request for a final record within
-`dispute_response_blocks` (DEP-23 §4); a key that holds a proof enters it on its own declared ledger
-within `dispute_response_blocks` (DEP-23 §5); a drawn successor has the deadlines of DEP-23 §8.
+A drawn successor has the deadlines of DEP-23 §8.
 
 ## Related DEPs
 
-- [DEP-03](DEP-03.md): On-chain transactions (tapscript tiers, degraded quorum path)
+- [DEP-03](DEP-03.md): On-chain transactions (rotation)
 - [DEP-05](DEP-05.md): Quorum and collateral (membership duration, collateral locks)
-- [DEP-06](DEP-06.md): Fraud proofs and recovery (dispute initiation, inactive member proof)
+- [DEP-06](DEP-06.md): Fraud proofs
 - [DEP-07](DEP-07.md): Fee schedules (collection period)
 - [DEP-09](DEP-09.md): Transfers (timeout mechanics)
 - [DEP-10](DEP-10.md): Payment channels (offer deadlines, invoice credit)
 - [DEP-12](DEP-12.md): Certified delivery (escalation protocol, DeliveryEmbed, censorship proof construction)
 - [DEP-13](DEP-13.md): Couriers (timeout margin safety for cross-ledger HTLC routing)
+- [DEP-23](DEP-23.md): The vault, removal and succession (fixed parameters, duties of a vault key)

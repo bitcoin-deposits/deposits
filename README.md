@@ -6,18 +6,19 @@ bitcoin deposits is a protocol similar to custodial lightning, but:
 - fraud is proven
 - updates are co-signed by the majority of a quorum
 - reserves and collateral are held in a quorum multisig
-- non-conformance results in confiscation
-- confiscated ledgers find new operators
-- disappearance results in "polite" confiscation
-- timely confiscation or proof of absence is required
-- non-conformance as a quorum member results in confiscation
+- the operator holds no key to that multisig
+- non-conformance results in removal and a forfeited stake
+- a ledger without an operator is assigned to a quorum member by a block hash
+- disappearance results in "polite" removal: the stake is returned
+- acting on a fraud proof in time is required
+- non-conformance as a quorum member results in removal and forfeiture
 
 ## primary roles
 
 ### alice (node)
 - can run a stable node at home
 - wants to make yield on her bitcoin
-- chooses 3 or 5 established nodes to form a quorum
+- draws 3 established nodes and 2 standbys (or 5 and 4) to form a quorum
 - spends R into a multisig of this quorum
 - acts like a bank, with total deposits up to the reserves portion of the vault
 - collects fees on balances and transactions
@@ -39,5 +40,5 @@ bitcoin deposits is a protocol similar to custodial lightning, but:
 - serves on alice's quorum
 - receives a pre-negotiated cut of the fees alice collects
 - co-signs her ledger updates
-- participates in quorum confiscations when there is a fraud proof
-- might continue operating a ledger that was confiscated
+- signs the operator's removal when there is a fraud proof
+- might be drawn to continue operating a ledger whose operator was removed

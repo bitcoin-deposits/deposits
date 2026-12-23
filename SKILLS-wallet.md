@@ -96,7 +96,7 @@ The lnurl gateway lives at `<ledger_id>.ledger.bitcoindeposits.net`. It gift-wra
 
 **Zaps work.** The gateway supports NIP-57: pass `nostr=<urlencoded zap request>` to `/lnurl/pay/...`, and the operator publishes a Kind 9735 receipt referencing the zap request. Receivers see the zap in their feed; the deposit shows it as an `InvoiceCredit` op.
 
-**Verify the BOLT11 came from your quorum.** `make_invoice` responses carry operator + cosigner BIP-340 signatures over the BOLT11 (tagged hash `invoice_cosign_signing_message`). The wallet checks these on receipt; if you're scripting against the gateway directly, verify them yourself before quoting the invoice to a payer — otherwise an operator who pockets funds can't be slashed.
+**Verify the BOLT11 came from your quorum.** `make_invoice` responses carry operator + cosigner BIP-340 signatures over the BOLT11 (tagged hash `invoice_cosign_signing_message`). The wallet checks these on receipt; if you're scripting against the gateway directly, verify them yourself before quoting the invoice to a payer — otherwise an operator who pockets funds can't be proven to have.
 
 ---
 
@@ -139,7 +139,7 @@ deposits-wallet ledger validate <ledger_id>
 # Show every update + decoded TLV
 deposits-wallet ledger show <ledger_id>
 
-# Trace quorum rotations / disputes / acquisitions
+# Trace quorum rotations / removals / seats
 deposits-wallet ledger custody <ledger_id>
 
 # Show transaction history for one deposit
@@ -156,15 +156,15 @@ For deeper verification (per-update TLV breakdown, BIP-340 signature check, cont
 
 ## 7. When things go wrong
 
-**Operator unresponsive.** Wallet requests run through the messaging relay, which is ephemeral — a queued request can drop. Retry first. Persistent silence past `quorum_expiry` is what the `QuorumExpired` fraud proof exists for: cosigners refuse to sign past the deadline, the dispute pipeline triggers, and the lottery transfers custody. As a depositor you don't act in the lottery — your deposit moves with the ledger to the new custodian (`DisputeAcquire`).
+**Operator unresponsive.** Wallet requests run through the messaging relay, which is ephemeral — a queued request can drop. Retry first. Persistent silence for `inactivity_blocks`, or past `quorum_expiry`, is what removal for absence exists for: the vault's keys record a `QuorumRemoval`, and a later block's hash draws which quorum member operates next. As a depositor you don't act in any of it — the vault stays with the quorum and your deposit stays on the ledger, under the new operator (`OperatorSeat`).
 
 **Operator running but `make_invoice` fails with "BadSignature."** The LDK sidecar regenerates its TLS cert on every container start; the operator's cached `lightning.crt` goes stale. This is an operator-side fix (`docker cp` the new cert) — flag it to them.
 
 **Stuck "Member consent failed" / "Cosign timeout."** Either the operator hasn't rotated quorum recently or a cosigner is offline. Try a different deposit (different operator) and report the issue.
 
-**Disputed ledger.** Watch the explorer's custody trace; once the new operator publishes a fresh advertisement, your wallet can resume normal operation against them. Your deposit's funds are protected by the on-chain confiscation tx — they don't disappear.
+**Ledger without an operator.** Watch the explorer's custody trace; once the new operator has rotated the vault and publishes a fresh advertisement, your wallet can resume normal operation against them. What you are owed stays in the quorum's vault throughout — a removal never lowers reserves.
 
-**Fork detection.** Two updates at the same `seq` with conflicting `content_hash` is an equivocation fraud proof — broadcast it (`deposits-wallet ledger custody` will flag the conflict). The wallet treats the canonical chain as "the one with majority cosignatures," but late-discovered conflicts still produce slashable evidence.
+**Fork detection.** Two updates at the same `seq` with conflicting `content_hash` is an equivocation fraud proof — broadcast it (`deposits-wallet ledger custody` will flag the conflict). The wallet treats the canonical chain as "the one with majority cosignatures," but late-discovered conflicts still produce evidence that removes the operator.
 
 **You lost your seed.** You're done. There's no recovery path — your deposits are still on-chain, but only your seed signs withdrawals. Back it up before depositing real value.
 

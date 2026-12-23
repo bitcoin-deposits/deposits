@@ -37,13 +37,13 @@ Cluster CLI helpers live in `deposits-tools/docker/cluster-cli.sh` (`status`, `t
 
 ## 3. Bring up a mainnet operator
 
-Read [MAINNET_DEPLOYMENT.md](MAINNET_DEPLOYMENT.md) end-to-end before doing anything. The smallest viable mainnet sandbox is **3 operators, Q=2, 1 ledger each.** Quick orientation:
+Read [MAINNET_DEPLOYMENT.md](MAINNET_DEPLOYMENT.md) end-to-end before doing anything. The smallest viable mainnet sandbox is **6 operators, 1 ledger each**, so that each ledger has 3 members and 2 standbys (DEP-23 §2). Quick orientation:
 
 - **`--network bitcoin`** is the only code-level switch; the rest is operational.
 - **Bitcoin full node** with `txindex=1`, ~1 TB SSD, days to IBD.
 - **Operator hosts** are modest (4 cores, 8 GB, 50 GB) but should be on different machines / networks / administrative control. The trust assumption is "no single operator can steal from a ledger they don't control."
 - **Public relay domains with TLS.** NIP-01 wallets and Lightning attestations expect `wss://`.
-- **Real BTC** for collateral. The collateral is part of the same UTXO as reserves — operator misbehaviour slashes it.
+- **Real BTC** for collateral. The collateral is part of the same UTXO as reserves — operator misbehaviour forfeits it.
 
 ---
 
@@ -132,7 +132,7 @@ The five-phase loop, in order:
 2. **`QuorumAddMember`.** For each prospective cosigner, operator publishes an add op carrying the member's pubkey *and* their member_ledger_id (the ledger where their collateral lives).
 3. **`QuorumBegin`.** Once enough members are staged, operator rotates reserves into a Taproot multisig output and commits the new active set. The first `QuorumBegin` itself must carry cosignatures. `quorum_expiry` is the shortest member commitment (block height).
 4. **Steady state.** Every subsequent update needs cosigs from a strict majority. Members verify against their own chain; the operator can't maintain parallel chains.
-5. **Refresh before expiry.** Operator publishes a fresh `QuorumBegin` *before* `quorum_expiry`. Past the deadline, cosigners refuse to sign anything (including a fresh `QuorumBegin`) — see `QuorumExpired` fraud proof, DEP-06.
+5. **Refresh before expiry.** Operator publishes a fresh `QuorumBegin` *before* `quorum_expiry`. Past the deadline the members cosign no other update, and the vault's keys may remove the operator as expired, returning its stake (DEP-23 §5, reason 3).
 
 **Joining as a cosigner.** Wait for the operator's `QuorumAddMember` referencing your pubkey, then subscribe to their ledger relay. You'll start receiving cosign requests via Kind 20101.
 
@@ -160,22 +160,25 @@ If you see this in production, walk the three in order before assuming a deeper 
 
 ---
 
-## 9. Dispute response
+## 9. Proofs and removal
 
-Disputes are automated end-to-end; an operator's job is to not trigger one. But you'll watch them happen on ledgers you cosign.
+Removal is automated end-to-end; an operator's job is to not trigger one. But you'll watch it happen on ledgers you hold a vault key for.
 
-**Detection → DisputeArmed.** The fork-branch detector observes a fraud proof, publishes `DisputeArmed { commitment_hash }` carrying `HASH160(preimage)` where `LEN(preimage) - 16 ∈ 1..=N` is your contribution. The actor wakes via the `MaybeConfiscate` outbox event (per memory: `project_dispute_periodic_interval`, dispute "armed → confiscate" latency dropped from 5–60s periodic to ~ms event-driven in 8d).
+**Detection → DisputeEnter.** When your node finds a fault or verifies a broadcast fraud proof against the operator or a key of a ledger you serve, it records a `DisputeEnter` carrying the proof on **your own** declared ledger, within `dispute_response_blocks`. It does not fork the accused ledger. Your later cosignatures reach that proof, which starts the same clock for every key that cosigns alongside you; ignoring a proof you can be shown to have seen is `DisputeDereliction`.
 
-**Confiscation tx.** Recovery quorum cosigns a tx spending the disputed reserves UTXO into the lottery output. Bifurcation depends on fraud-proof class:
+**QuorumRemoval.** A vault key (never one being removed) records a `QuorumRemoval` on the accused ledger, extending its last conforming update, and `T` of the vault's keys sign it after checking every proof it carries. The record names one move, which each signer rebuilds byte for byte before signing (`rotation_sign`). What it pays depends on why the operator goes (DEP-23 §5–6):
 
-- **Respectful (`QuorumExpired`):** `obligations` → lottery winner; `(reserves − obligations) + collateral` → operator change.
-- **Punitive (everything else):** Full UTXO → confiscation. Reserves of `obligations` to lottery winner; the rest split equally among the `Q` cosigners. The lottery winner does **not** retain confiscated collateral as a windfall — they pay fresh collateral when claiming.
+- **Fraud (reason 1):** the operator's stake, everything in the vault beyond obligations, is forfeited: proven uncredited payments are credited first, the rest is split equally among the vault's keys not convicted, signers or not.
+- **Inactive, expired, resigned (reasons 2–4):** the stake returns to the operator. No key is removed and no signer is paid.
+- **A convicted key, operator staying:** the key leaves the vault; a standby fills an emptied member seat. Nothing is paid out.
 
-**Custody lottery.** Each disputant publishes their preimage as a `CustodyLotteryReveal` (Kind 9106). Winner is `(sum_of_contributions) mod N`; the script enforces it. Winner publishes `DisputeAcquire`; losers publish `DisputeYield`. See DEP-03 §Custody Lottery for the script tree.
+The next vault holds what depositors are owed and stays with the keys left.
 
-**Cross-ledger contagion.** Punitive proofs propagate to the operator's *other* ledgers — same proof, same dispute. Respectful (`QuorumExpired`) does not propagate. The "Cross-ledger propagation gate + QuorumExpired in handle_fraud_proof" commit (e75ef3a) is where this gating lives.
+**Succession.** Once the removal's move is `final_depth` deep, the hash of the block at that height draws the next operator from the vault's members (standbys if no member qualifies), among keys whose `succession_max_msats` covers the collateral floor. If it is you: record `OperatorSeat`, stage a full quorum that does not include your own key within `succession_blocks`, then rotate into it with your own collateral spliced in (`T + 1` signatures, and notice for the new keys). Miss a deadline and you are passed over at no cost; a later block draws another key. See DEP-23 §8.
 
-**Q sizes.** Current policy: `VALID_QUORUM_SIZES = {3, 5, 7}` with `MAX_QUORUM_SIZE_POLICY = 7`. Disputants = `Q` (operator is barred from disputing their own ledger). Lifting the cap is a one-line constant change; the script supports up to N=15.
+**Cross-ledger reach.** A proof against a key is ground for removing it wherever it sits: as operator of its own ledgers and as member or standby of any vault. Absence and expiry are not proofs and reach no other ledger.
+
+**Quorum shapes.** A `QuorumBegin` seats 3 members + 2 standbys, 5 + 4, or 7 + 4: a vault of 5, 9 or 11 keys with 3, 5 or 6 to sign. The operator's key is never among them.
 
 ---
 
@@ -200,7 +203,7 @@ Watch:
 
 **Lost `data-dir` but seed is safe.** Restart with the same seed; the daemon rebuilds state from the relay. Slow but complete.
 
-**Lost seed.** Catastrophic. There's no operator-side recovery; collateral is forfeit, depositors will go through the dispute lottery. Back it up to multiple media in multiple physical locations. If you're running with a separate signer (§6), the seed lives in `<signer-data-dir>/seed`, not the daemon's data-dir — back up *that* file.
+**Lost seed.** Catastrophic. There's no operator-side recovery; the quorum will remove you as inactive or expired and a member will be drawn to operate the ledger; your stake comes back only to the `collateral_return` script or key you can no longer sign for. Back it up to multiple media in multiple physical locations. If you're running with a separate signer (§6), the seed lives in `<signer-data-dir>/seed`, not the daemon's data-dir — back up *that* file.
 
 **Daemon process compromise (signer running separately).** Attacker gets the Nostr identity key (event signing, NIP-04 ECDH for inbound DMs to the Nostr pubkey). They can spam fake events from the daemon's Nostr pubkey and decrypt past inbound DMs. They cannot produce protocol-level operator signatures or cosignatures — those flow through the signer, which is a separate process they don't control. Mitigation: rotate the daemon's host, regenerate the Nostr identity (re-derive on a new seed if the daemon's filesystem leaked the cached Nostr key), restart against the same signer. The operator's collateral and ledgers are untouched.
 
@@ -208,11 +211,11 @@ Watch:
 
 **Signer process compromise.** Catastrophic — same as "lost seed" above. The signer's host is the trust root; treat it accordingly (separate machine, hardened OS, restricted egress, ideally an HSM-adjacent host).
 
-**Operator's UTXO node is compromised.** The operator can't unilaterally move funds — Tier 0 spending requires majority cosigners. But they can stall, denying cosign requests, until `quorum_expiry`. Cosigners then dispute via `QuorumExpired` (respectful path).
+**Operator's UTXO node is compromised.** The operator can't move funds at all — it holds no vault key, and every spend needs `T` of the quorum's keys on a move they rebuild themselves. But it can stall until `inactivity_blocks` or `quorum_expiry` passes. The quorum then removes it as inactive or expired (the stake is returned).
 
-**A cosigner is permanently offline.** If it puts you below the cosign majority, publish `QuorumRemoveMember` and stage a replacement via `QuorumAddMember`, then `QuorumBegin` to rotate. Don't wait for expiry.
+**A cosigner is permanently offline.** If it puts you below the cosign majority, publish `QuorumRemoveMember` and stage a replacement via `QuorumAddMember`, then `QuorumBegin` to rotate. Don't wait for expiry: a rotation that seats a new key needs `T + 1` of the current vault's keys and `key_notice_blocks` of notice, and with more than `N − T` keys gone for good nothing opens the vault.
 
-**A cosigner is misbehaving.** Present the fraud proof — the dispute pipeline does the rest. Their member_ledger gets confiscated, their collateral burns. Cross-ledger contagion handles the case where the same operator runs other quorums.
+**A cosigner is misbehaving.** Present the fraud proof and rotate the key out; if you don't, the quorum removes it after `dispute_response_blocks`. On its own ledger its quorum removes it as operator and its stake is forfeited. The same proof removes it from every other vault it sits in.
 
 ---
 
@@ -222,7 +225,7 @@ Watch:
 |---|---|
 | Daemon main loop | `deposits-node/src/node/mod.rs` |
 | Cosign actor + apply edge | `deposits-node/src/node/actor.rs` |
-| Dispute pipeline (detection, confiscate, claim) | `deposits-node/src/node/dispute.rs`, `recovery.rs` |
+| Proof pipeline (detection, removal, succession) | `deposits-node/src/node/dispute.rs`, `recovery.rs` |
 | Outbound publish | `deposits-node/src/node/outbound.rs` |
 | Inbound fan-in | `deposits-node/src/node/inbound.rs` |
 | Wallet integration (BDK + UTXO ops) | `deposits-node/src/node/wallet.rs` |

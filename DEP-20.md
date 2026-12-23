@@ -109,12 +109,11 @@ ledger debits disagree.
 **Proof.** A `QuorumBegin` that settles fewer than the due requests is a
 `NonConforming` update against its signers (DEP-19 §5). An operator that lets the
 cycle pass without rotating while due requests exist is censoring under
-`service_response_blocks` measured from the cutoff, and is subject to the DEP-19
-inactivity path if silent. On custody transfer, the winner's acquisition (DEP-06 §Phase 4,
-"The acquirer's rotation") MUST settle all requests due at `last_valid_sequence`: its first
-`QuorumBegin` has no current vault to pay them from (below), so it rotates again as soon as that
-one is recorded, and that rotation pays them. The lottery output covers them because it covers
-obligations.
+`service_response_blocks` measured from the cutoff, and is subject to removal for
+inactivity if silent (DEP-19 §2). A removal's move pays no exits and leaves every request
+standing. After a succession, the successor's first rotation (DEP-23 §8.5) MUST settle all
+requests due under its cutoff, as any rotation does; the vault it spends holds what the ledger
+owes, so it covers them.
 
 **Wire and state rules.** These make every replica compute the same due set and the same
 balances.
@@ -157,7 +156,7 @@ balances.
   deposit, amount and `vout` = i + 1, and the rotation transaction (DEP-03) pays output i + 1
   `floor(amount / 1000) − exit_cost` sats to its `exit_address`. Applying the `QuorumBegin` debits each entry's
   deposit `balance` and `locked_balance` by its amount and removes the request. A `QuorumBegin`
-  with no current vault (the first, or the first after `DisputeAcquire`) settles no exits.
+  with no current vault (a ledger's first) settles no exits.
 - *Amounts.* With V the old vault's value, F the rotation fee and E the sum of the settled exits'
   `exit_cost` (all sats), the vault's own share of the fee is F_v = F − E, the new
   `collateral_amount_msats` is `floor(old_collateral × (V − F_v) × 1000 / (old_reserves +
@@ -197,7 +196,7 @@ as to any `QuorumBegin`.
 
 An operator MAY hold deposits on its own ledger. Such balances are obligations like
 any other, count toward `obligations ≤ reserves`, pay the quorum's minimum fees, and
-are inherited on custody transfer. They are the on-ledger leg of the operator's
+pass to the successor with the ledger (DEP-23 §8). They are the on-ledger leg of the operator's
 courier; the external leg is the operator's lightning or on-chain liquidity.
 
 A depositor exiting by swap moves balance to the courier's deposit; total
@@ -308,10 +307,9 @@ operator MAY re-offer. No party is obliged to take a bucket.
   descriptor; `manifest_hash` is SHA256 of the manifest encoded as `migration_manifest` (type 316).
 - *Accept.* The receiver appends `DormancyAccept` (op 103) to its own ledger: `offer_event_id`,
   `manifest_hash`, `accepted_total_msats`, `exit_address` (the scriptPubKey the migration output
-  pays: the receiver's current vault script, so the coins sit under its quorum's tiers until
-  spliced and a confiscation sweeps them), `expires_at_height`, `source_ledger_id` (354, so its
-  members can find the source's notice for a dispute's `ObligationRecord`, and so that nobody else's
-  ledger can stand for the source in a proof), and
+  pays: the receiver's current vault script, so the coins sit under its quorum's keys until
+  spliced), `expires_at_height`, `source_ledger_id` (354, the ledger the deposits come from, named
+  so that nobody else's ledger can stand for the source in a proof), and
   optionally `deposit_id`, its own deposit credited the premium. Its cosigners, given the manifest
   in the cosign request, MUST check its hash; that obligations + the totals of its unexpired
   uncredited accepts + `accepted_total_msats` ≤ reserves; that its quorum's fee floors (DEP-05)
@@ -367,12 +365,10 @@ operator MAY re-offer. No party is obliged to take a bucket.
   absorbs the sub-satoshi remainder of `floor(Σ / 1000)`. No other operation credits a migration.
   The fold reads signatures only, and anyone can sign such a pair. So a member asked to cosign a
   `MigrationCredit` MUST refuse one that migrated unless it shows a migration that paid this accept on
-  the member's own chain (DEP-06 §The migration), and, where the accept names its source and no
-  confiscation swept the output, any whose two updates are not on the source ledger's own chain (DEP-06,
+  the member's own chain (DEP-06 §The migration), and, where the accept names its source, any whose two updates are not on the source ledger's own chain (DEP-06,
   *The source's chain*): else the operator credits deposits that nobody paid for, or ends its accept with
   nothing credited while the migration is on its way. What the member cannot read yet it does not sign
-  yet. One that the new operator signed before its first `QuorumBegin`, with no quorum to ask, stands
-  only if it shows such a migration.
+  yet.
 - *The source is named (2026-12-16).* A receiver MUST NOT append a `DormancyAccept` without
   `source_ledger_id`, and its members MUST refuse to cosign one. A source MUST NOT append a
   `DormancyNotice` over an accept that does not name the source's own ledger, and its members MUST
@@ -385,20 +381,8 @@ operator MAY re-offer. No party is obliged to take a bucket.
   7 on regtest. A refusal, never judged: an accept made under shorter terms conforms.
 - *Splice.* The receiver MUST splice the migration output into its vault (§4) at its next rotating
   `QuorumBegin`; a rotating `QuorumBegin` that does not splice the recorded outpoint is
-  `NonConforming` (DEP-19 §5). The output sits at the vault's own script, so it is spent through
-  the same tier as the vault (DEP-03 `splice_vsize`). The splice closes the accept.
-  A `DisputeAcquire` ends the duty: the fold clears the recorded outpoint. The confiscation swept it
-  (DEP-06 §Confiscation obligations), or it confirmed after that confiscation's snapshot and stays at
-  the script of the vault the confiscation spent, which no rotation of the new operator can spend.
-  Either way the next rotation splices nothing for it, the new operator may accept another
-  migration, and the deposits credited stand. The fold knows the confiscation by its txid alone, so
-  it does not tell the two apart.
-- *After a custody change.* An accept made before the ledger's latest `DisputeAcquire` is resolved
-  as DEP-06 §Confiscation obligations says (*Residue*): its `MigrationCredit` carries the
-  confiscation and records no outpoint. One the new operator made since is credited, with its
-  premium, and spliced as above, though the ledger still names that confiscation; a
-  `confiscation_tx` its credit carries is ignored. Vector: `migration_custody.json` (after each
-  operation, whether it applies and the outpoint the next rotation must splice).
+  `NonConforming` (DEP-19 §5). The output sits at the vault's own script, so it is spent by
+  the same keys as the vault (DEP-03 `splice_vsize`). The splice closes the accept.
 - *Proof.* A receiver that has not credited every migrated entry within its own
   `service_response_blocks` (its governing terms at the accept, never a value a proof carries)
   after the migration output confirms is proved by `UncreditedOnchainPayment` with migration
@@ -414,8 +398,6 @@ Timing a forced move into high fees costs the operator, not the depositor.
 
 ### 9. Wind-down
 
-*Under the `one-vault-v1` family, a wind-down with no receiver ends in a `QuorumRemoval` with reason 4, not a lottery output: DEP-23 §5.*
-
 An operator MAY close a ledger by appending `LedgerWindDown` with a final rotation
 height at least `winddown_notice_blocks` ahead (suggested 4032). During the notice
 period the operator MUST continue to process requests. At the final rotation every
@@ -423,16 +405,18 @@ deposit is treated as in the bucket: addressable deposits at or above
 `dormancy_amount_msats` are spun out (§8.2), the rest migrated to a receiver
 negotiated under §8.3; remaining obligations are zero; the rotation's "new
 vault" output is to the operator alone, and the ledger is tombstoned. If no receiver
-is available, the final rotation pays the remaining obligations into a lottery
-output exactly as a respectful confiscation would (DEP-03 §Respectful custody);
-the operator keeps its collateral as change, and the winner posts replacement
-collateral on claim as in any custody transfer. Nothing is forfeited and nothing
+is available, the remaining deposits stay in the vault and, once the final rotation
+height has passed, the quorum removes the operator as resigned: a `QuorumRemoval`
+with `vacate_reason` 4 (DEP-23 §5, check 5). The operator's stake returns to it, the
+ledger is vacant, and a later block draws the member that operates it next, which
+brings its own collateral (DEP-23 §8). Nothing is forfeited and nothing
 is collateralised twice. Wind-down removes the
 operator, never a balance.
 
-Members are released at the final rotation. This is the intended end of life for a
+Members are released at the final rotation or, with no receiver, when the successor's
+first rotation seats its quorum. This is the intended end of life for a
 ledger whose activity no longer justifies its quorum; the alternative, letting it
-expire, ends in the Tier 3 solo path with depositors' funds inside.
+expire, leaves depositors waiting on an operator that has already gone.
 
 ### 10. Migration
 
@@ -457,7 +441,7 @@ the vault pays exits. Exit becomes cooperative-close-now, force-close-on-a-timer
 with the timer being the rotation interval, which is a market-priced parameter
 visible on the ledger. Batching every exit into one transaction per cycle keeps
 small depositors from being priced out. The resisted case needs no new machinery:
-the acquisition rotation is a rotation. The dormancy bucket gives an operator a
+the successor's first rotation is a rotation. The dormancy bucket gives an operator a
 clean way to shed obligations it cannot carry without ever choosing an account, and release members
 from ledgers that no longer pay them; the dust floor follows the fee market so
 nothing is lost to fees that would not have been drained anyway.
@@ -466,7 +450,8 @@ nothing is lost to fees that would not have been drained anyway.
 
 DEP-03 (rotation transaction), DEP-04 (guarantee matrix), DEP-09/13/16 (swap
 locks), DEP-10 (withdrawal, superseded in part), DEP-11 (obligations), DEP-12
-(escalation), DEP-19 (causal visibility, inactivity, `NonConforming`).
+(escalation), DEP-19 (causal visibility, inactivity, `NonConforming`), DEP-23 (the vault, removal,
+succession).
 
 ## Open questions
 

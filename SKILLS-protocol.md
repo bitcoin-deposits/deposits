@@ -31,7 +31,7 @@ A `SignedLedgerUpdate` (Kind 9100) carries:
 
 **`content_hash` is wire-derived.** The TLV does not transmit it; receivers recompute via `compute_hash()`. Hand-rolling SHA-256 in tools means hand-rolling the exact concatenation order — easier to use the helper. (Memory: `feedback_signed_update_content_hash.md`.)
 
-**Cosignatures are dual-purpose.** Each cosigner's `member_ledger_hash` is the chain head of *their* ledger when they signed. This proves they were online and synced; it also lets fraud-proof verifiers tie a cosignature back to a specific ledger (so a misbehaving cosigner's collateral can be slashed).
+**Cosignatures are dual-purpose.** Each cosigner's `member_ledger_hash` is the chain head of *their* ledger when they signed. This proves they were online and synced; it also lets fraud-proof verifiers tie a cosignature back to a specific ledger (so a misbehaving cosigner's collateral can be forfeited).
 
 ---
 
@@ -50,8 +50,8 @@ A `message` is TLV. First byte is the **discriminant** (which operation), then v
 | 31 / 32 / 33 | `InvoiceLock` / `InvoiceFail` / `InvoiceFulfill` | DEP-08 |
 | 35 / 36 / 37 / 38 | `OnchainCredit` / `OnchainLock` / `OnchainFail` / `OnchainFulfill` | DEP-08 |
 | 43 / 44 / 46 | `QuorumAddMember` / `QuorumRemoveMember` / `QuorumJoin` | DEP-05 |
+| 48 / 49 | `QuorumRemoval` / `OperatorSeat` | DEP-23 |
 | 54 | `DisputeEnter` | DEP-06 |
-| 55 / 56 / 57 | `DisputeAcquire` / `DisputeYield` / `DisputeArmed` | DEP-06 |
 | 60 | `LedgerClose` | DEP-02 |
 | 70 / 71 | `TransferLock` / `TransferComplete` | DEP-09 |
 
@@ -117,50 +117,51 @@ Each cosignature triple is `(cosigner_pubkey, member_ledger_hash, signature)`. R
 
 Once you have the member_ledger_id, fetch the cosigner's ledger and find the update whose `content_hash == member_ledger_hash`. The explorer's `findEventByContentHash` does this — fetches the cosigner's events and recomputes content_hash on each.
 
-This linkage is what makes a cosigner's slashing actually slashing: their collateral is in *their* ledger, identified at every signing point, not just hand-waved.
+This linkage is what makes a cosigner's forfeiture real: their collateral is in *their* ledger, identified at every signing point, not just hand-waved.
 
 ---
 
 ## 7. Reserves and collateral on-chain
 
-A ledger's UTXO is one Taproot output containing both reserves (deposit capacity) and collateral (security bond). Spending paths are tiered (DEP-03):
+A ledger's UTXO is one Taproot output containing both reserves (deposit capacity) and collateral (security bond). It has one spending path (DEP-23 §3):
 
-| Tier | Signers | Timelock |
+| Leaf | Script | Timelock |
 |---|---|---|
-| 0 | Majority of quorum (no operator) | Immediate |
-| 1 | Minority of quorum (no operator) | 1008 blocks (~1 week) |
-| 2 | Operator only | 2016 blocks (~2 weeks) |
-| 3 | Any single party | 4032 blocks (~4 weeks) |
+| Signing | `T`-of-`N` over the quorum's member and standby keys, x-only, ascending: `<k_0> OP_CHECKSIG <k_1> OP_CHECKSIGADD … <T> OP_GREATERTHANOREQUAL` | None |
+| Commitment | `<ledger_hash> OP_DROP OP_0` (unspendable) | — |
 
-The operator is **deliberately excluded from Tier 0 and 1** — the quorum can recover reserves without operator participation. The internal key is BIP-341 NUMS (no key-path spend possible).
+`N` is 5, 9 or 11 (3 + 2, 5 + 4, 7 + 4 members and standbys) and `T = floor(N / 2) + 1`. The operator's key is **not in the script** — the quorum moves the vault without it, and it cannot move the vault at all. The internal key is BIP-341 NUMS (no key-path spend possible). Every spend is a **move** that each signer rebuilds byte for byte from one record on the ledger, a `QuorumBegin` (rotation) or a `QuorumRemoval`; any other spend is an `UnauthorizedVaultSpend` by every key in its witness.
 
 `QuorumBegin.spending_txid` and `new_outpoint_(txid|vout)` anchor the chain to a real on-chain output; cosigners verify `value == reserves_amount + collateral_amount` and minimum confirmations before signing the first `QuorumBegin`. Defaults: 6 mainnet, 3 testnet/signet, 1 regtest.
 
-`QuorumBegin` rotations include an `OP_RETURN <chain_hash>` in the transaction — an on-chain anchor a wallet can use to verify relay state hasn't been censored.
+Every move includes an `OP_RETURN <chain_hash>` in the transaction — an on-chain anchor a wallet can use to verify relay state hasn't been censored.
 
 ---
 
-## 8. Disputes and the custody lottery
+## 8. Proofs, removal and succession
 
-Every dispute starts with a fraud proof. Six types currently:
+A fraud proof convicts a key. Absence and expiry are attested by the vault's signers, not proven:
 
-| Type | Class | Trigger |
+| Ground | Kind | Trigger |
 |---|---|---|
-| `QuorumExpired` | Respectful | Operator failed to rotate before `quorum_expiry` |
-| `UncreditedOnchainPayment` | Punitive | Operator received on-chain payment, didn't credit |
-| `UncreditedLightningPayment` | Punitive | Operator received Lightning payment, didn't credit |
-| `StaleCosignature` | Punitive | Cosigner backdated `member_ledger_hash` |
-| `DisputeDereliction` | Punitive | Cosigner ignored a fraud proof in window |
-| `NonConformingUpdate` | Punitive | Operator signed a protocol-violating update |
+| `UncreditedOnchainPayment` | Proof | Operator received on-chain payment, didn't credit |
+| `UncreditedLightningPayment` | Proof | Operator received Lightning payment, didn't credit |
+| `StaleCosignature` | Proof | Cosigner backdated `member_ledger_hash` |
+| `DisputeDereliction` | Proof | Cosigner ignored a fraud proof in window |
+| `NonConformingUpdate` | Proof | Operator signed a protocol-violating update |
+| `UnauthorizedVaultSpend` | Proof | A vault spend no record rebuilds |
+| `VaultSignatureRefusal` | Proof | A vault key kept signing elsewhere but not a final record's move |
+| inactive (`vacate_reason` 2) | Attested | No cosigned update for `inactivity_blocks` |
+| expired (`vacate_reason` 3) | Attested | Operator failed to rotate before `quorum_expiry` |
 
-Class determines confiscation tx shape and cross-ledger propagation:
+All of them end in a `QuorumRemoval` (DEP-23 §5–6), recorded by a vault key and signed by `T` of them:
 
-- **Respectful** doesn't propagate. Operator gets `(reserves - obligations) + collateral` back as change; lottery winner gets `obligations`.
-- **Punitive** propagates to the operator's other ledgers. Full UTXO → confiscation; reserves of `obligations` to winner; the rest split equally among the `Q` cosigners. Winner provides fresh collateral when claiming.
+- **Attested** grounds reach no other ledger and remove no key. The operator's stake, `vault − obligations − fee`, is returned to it; the next vault keeps what is owed.
+- **Proofs** are ground for removal wherever the convicted key sits. Against the operator: the stake is forfeited, proven uncredited payments are credited first, and the rest is split equally among the vault's keys not convicted. Against a vault key: it leaves the vault and a standby fills an emptied member seat.
 
-**Custody lottery.** `(sum_of_contributions) mod N` picks the winner; the script enforces it. Each disputant's preimage length contributes 1..=N to the sum. See [CUSTODY_LOTTERY.md](CUSTODY_LOTTERY.md) for the full script-tree design.
+**Succession.** With the removal's move confirmed at `h`, the block at `h + final_depth` decides: `seed = tagged_hash("deposits/succession", ledger_id ‖ block_hash)`, each candidate key scores `tagged_hash("deposits/succession/score", seed ‖ key)`, lowest wins. Every replica computes it from its own chain; the winner records `OperatorSeat`, stages a quorum without its own key, and rotates with its own collateral. A winner that misses a deadline is passed over and the round's end height decides the next (DEP-23 §8).
 
-**Late-discovered equivocation** (memory: `project_equivocation_late_discovery.md`) is "as of now" — the chain doesn't rewind on discovering a conflicting `U_B`; the conflicting update is fraud-proof evidence, slashing the response.
+**Late-discovered equivocation** (memory: `project_equivocation_late_discovery.md`) is "as of now" — the chain doesn't rewind on discovering a conflicting `U_B`; the conflicting update is fraud-proof evidence, and removal is the response.
 
 ---
 
@@ -195,9 +196,9 @@ Class determines confiscation tx shape and cross-ledger propagation:
 4. For each cosignature: verify the sig, then fetch the cosigner's ledger and confirm `member_ledger_hash` is one of their actual chain-heads. Mismatch is `StaleCosignature` — fraud proof material.
 
 **"Where did the funds go?"**
-1. `deposits-wallet ledger custody <ledger_id>` traces rotations, disputes, and acquisitions.
+1. `deposits-wallet ledger custody <ledger_id>` traces rotations, removals, and seats.
 2. Each `QuorumBegin` carries `spending_txid` and `new_outpoint_(txid|vout)`. Walk those on-chain.
-3. If a `DisputeAcquire` is in the chain, the funds went to the lottery winner; their `claim_txid` references the lottery output's confiscation transaction.
+3. If a `QuorumRemoval` is in the chain, its `rotation_rungs` name the move: output 0 is the next vault, still the quorum's; the other outputs are the operator's stake, returned or split. A later `OperatorSeat` names who operates the ledger next.
 
 **"Cosign timeout in production."**
 Per memory: `project_phase4_cosign_blockers`, `feedback_deposit_credit_unique_invoice`. Three causes, walk in order:
@@ -213,7 +214,7 @@ Per memory: `project_phase4_cosign_blockers`, `feedback_deposit_credit_unique_in
 **"I think there's an equivocation."**
 1. Two Kind 9100 events at the same `seq`, same operator, different `content_hash`.
 2. `nostr-broadcast.sh` to publish the proof if it's not already on relay.
-3. Memory: late-discovered equivocation slashes "as of now," not retroactively. The chain doesn't rewind.
+3. Memory: late-discovered equivocation is acted on "as of now," not retroactively. The chain doesn't rewind.
 
 ---
 
@@ -241,7 +242,6 @@ The 2026-05 addition of `quorum_member_ledger_ids` (commit 61faf99) is a worked 
 | Ledger state machine, balance computation | `deposits-core/src/ledger.rs` |
 | Conformance + validation rules | `deposits-core/src/validate.rs` |
 | Fraud-proof verifiers | `deposits-node/src/node/dispute.rs` |
-| Lottery script construction | `deposits-core/src/lottery.rs` |
 | Reserves UTXO + Tapscript | `deposits-core/src/reserves.rs` |
 | Web explorer (the forensic UI) | `deposits-web/explorer/` |
 | Decoding helpers | `deposits-tools/bin/decode-update.py`, `replay-ledger.sh` |
@@ -258,10 +258,10 @@ The 2026-05 addition of `quorum_member_ledger_ids` (commit 61faf99) is a worked 
 |---|---|
 | [DEP-01](DEP-01.md) | Architecture overview |
 | [DEP-02](DEP-02.md) | Wire format (TLV, signed updates, cosignatures) |
-| [DEP-03](DEP-03.md) | On-chain transactions (reserves, rotation, lottery script) |
+| [DEP-03](DEP-03.md) | On-chain transactions (reserves, rotation, fee ladder, anchor) |
 | [DEP-04](DEP-04.md) | Identity + subkey delegation |
 | [DEP-05](DEP-05.md) | Quorum membership |
-| [DEP-06](DEP-06.md) | Disputes and fraud proofs |
+| [DEP-06](DEP-06.md) | Fraud proofs |
 | [DEP-07](DEP-07.md) | Fee schedules |
 | [DEP-08](DEP-08.md) | Deposits |
 | [DEP-09](DEP-09.md) | Transfers |

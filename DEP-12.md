@@ -64,7 +64,7 @@ Members set their own embedding prices, advertised in their Kind 39100 events or
 
 ## Incentives
 
-The member's embedding fee is the small, guaranteed payoff. The large, contingent payoff is collateral confiscation: if the delivery reveals genuine censorship, the member can initiate a dispute and confiscate the operator's collateral on their ledger. Members do not need to evaluate whether the request is legitimate — they embed the hash, collect the fee, and monitor the outcome.
+The member's embedding fee is the small, guaranteed payoff. The large, contingent payoff is the operator's forfeited stake: if the delivery reveals genuine censorship, the proof is ground for removing the operator, and the member, as a key of that vault, has a share of the stake (DEP-23 §5–6). Members do not need to evaluate whether the request is legitimate — they embed the hash, collect the fee, and monitor the outcome.
 
 If no quorum member accepts the embedding, the wallet learns that the quorum is unanimously uncooperative — a strong signal to distribute funds elsewhere and publish the evidence to network health monitors.
 
@@ -83,7 +83,7 @@ For network health monitors and discovery markets, the embed is the canonical ev
 
 - [DEP-02](DEP-02.md): Wire format (DeliveryEmbed operation fields, causal ordering via member_ledger_hash)
 - [DEP-04](DEP-04.md): Peer messaging (Kind 20101 wallet → operator AND wallet → member requests; DeliveryEmbed rides Kind 9100 as a normal ledger update)
-- [DEP-05](DEP-05.md): Quorum and collateral (service_response_blocks parameter, collateral confiscation)
-- [DEP-06](DEP-06.md): Fraud proofs and recovery (censorship proof construction, dispute initiation)
+- [DEP-05](DEP-05.md): Quorum and collateral (service_response_blocks parameter, collateral)
+- [DEP-06](DEP-06.md): Fraud proofs (censorship proof construction)
 - [DEP-08](DEP-08.md): Deposits (descriptor limits enforced at opening)
 - [DEP-11](DEP-11.md): Time obligations (service_response_blocks deadline, provable censorship)
