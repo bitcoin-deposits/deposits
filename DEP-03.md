@@ -676,8 +676,8 @@ honest members together are at most one behind. It is a voter's policy and chang
 *Two branches its quorum cosigned.* If the threshold really cosigned two versions of a sequence, each
 is a chain its quorum stands behind. Builders and voters take the one with the higher entry, and
 between equals the one whose fork point has the lower chain hash. A judge excuses a confiscation
-built from either. Deposits that are only on the other branch are not owed by the winner. Every
-member that cosigned both is convicted by the pair (DEP-06, `Equivocation`).
+built from either. Deposits that are only on the other branch are not owed by the winner. The pair
+convicts the operator, who signed both (DEP-06, `Equivocation`); it convicts no cosigner (below).
 
 *A judge also accepts the reading before this rule*, the lowest sequence a counted entry names, so a
 confiscation made by it stays excused. Until a later ruleset ends that, an operator and a
@@ -750,9 +750,17 @@ evidence:
 | Ground | Keys it convicts |
 |---|---|
 | `NonConformingUpdate`, `NonConformingCosignature` | its accused, and every key that signed the faulty update (operator, and each cosigner whose cosignature verifies) |
-| `Equivocation` | its accused, and every key that signed both updates (its cosignature verifies on both) |
+| `Equivocation` | its accused only: a cosignature on both updates convicts nobody |
 | `UnauthorizedVaultSpend` (either form) | its accused, and every key whose signature in the spend's witness verifies (DEP-06 §What a signature covers) |
 | any other (an omission, an expiry) | its accused only |
+
+*Why an equivocation convicts no cosigner.* A draft that falls behind the cosigners' window is
+re-staged (DEP-02): re-dated and cosigned again at the same sequence, so an honest member holds
+cosignatures on two drafts there. The operator signs a draft only once its cosignatures are in, so
+it can sign the dead one too, at any time, and then every member that cosigned both stood convicted:
+the dispute on that proof had no participant, nobody could confiscate, and the vault waited for its
+time tiers, the first of which the operator's key alone spends. Members that cosign two histories
+on purpose are left to the operator's own conviction.
 
 Only this dispute's grounds count: a key convicted on another ledger is not excluded here. An
 armer whose key is in `Accused(grounds)` is disregarded before the snapshot, as an ungrounded arm
