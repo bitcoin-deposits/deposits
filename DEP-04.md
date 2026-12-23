@@ -317,7 +317,7 @@ Relays cap an answer. When one second holds more than a relay hands out, which a
 There is **no reading**, and the ledger is unverified, when:
 
 - two different custody updates at one sequence are both cosigned;
-- the newest of its operator's updates is signed by a key the quorum read does not seat, or by a majority of that quorum after its term;
+- the newest of its operator's updates is signed by a key the quorum read does not seat, or by a majority of that quorum after its term. A copy of an update with a seated key's parity byte flipped is not such an update: it verifies and has the update's hashes, and is absent (DEP-02, "A hash does not name one update"; found merging the reader-poison gate, 2026-12-22);
 - a member that is not the operator read began a quorum on this ledger, and its acquire or what its dispute stands on is not shown;
 - the relays did not finish answering.
 
