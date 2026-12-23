@@ -956,7 +956,12 @@ It publishes each update once: one that every relay already holds under its key 
 neither a restart nor a voter asking again and again makes more copies.
 
 **A re-sent update is labelled** (2026-12-22). An update published under a key that is not its signer's
-carries in its `t` tag `r` and the operation's number (`r54`, `r57`), never the number alone. A read
+carries in its `t` tag `r` and the operation's number (`r54`, `r57`), never the number alone. That holds
+on every path that publishes another's update: the arms exchange, the operator's comparing its relays
+with its ledgers and a member's filling in what they lack (DEP-04), an answer to an accusation, and a
+restart publishing again what it missed. Whether the key is the signer's is decided by the x-only key:
+a copy of an update whose operator key has the other parity (`02` for `03`) still verifies, and is its
+signer's own (vector `resent_update_tags.json`, `paths`). A read
 of a member's own acts by its key then finds only that member's own, and what it re-sent cannot push
 its own entry out of a judge's bound (review 2026-12-22: 300 re-sent arms left a judge none of the
 member's own, and it would have taken the member for idle). A reader asks for re-sent updates by their
