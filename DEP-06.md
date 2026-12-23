@@ -491,6 +491,23 @@ gives an old one: past 288 blocks below the tip the watch goes on, and SHOULD te
 block it has not seen. When the backend does not give the tip's block either, it waits at any depth.
 (2026-12-16.)
 
+**A vault that is not heard of.** The blocks are one answer and the vault's own output is another, and a
+watch asks both. A backend that gives its blocks (empty) and has no answer on an output has told the
+watch nothing about that vault: a watch MUST hold it as a verdict not reached, listed with what has no
+verdict (above), for as long as that lasts, and MUST NOT take the silence for "unspent". The same holds
+for a vault that is spent while the watch holds no spend of it. A vault the watch knows, has never seen
+unspent, and whose blocks it read once (from its `QuorumBegin`) without finding a spend is asked for by
+its transaction: where that confirmed and the output is spent, the blocks are read again from its
+confirmation. A backend that cannot place the vault's transaction either leaves this open. (2026-12-23.)
+
+**A rotation whose `QuorumBegin` comes late.** A watcher may read an honest rotation's spend before the
+`QuorumBegin` that names it. The spend is anchored, so it is challenged and never proven on sight; the
+`QuorumBegin` answers the challenge whenever it comes within the window, and a judge that holds it
+refuses a lapse proof at any time (`lapsed_but_answered`). One that reaches a watcher only after the
+window finds its signers accused by that watcher, as the window means; the proofs do not stand before a
+judge that holds the answer. An unanchored spend is theft on its face whatever names it later.
+(Run in both implementations, 2026-12-23.)
+
 What an answer is not. A child of `H` that is not a rotation naming the spend proves nothing about
 the spend's signers: it is exactly what an honest confiscation looks like (the operator's own next
 update, past the fork point), and what an equivocating operator leaves beside a real rotation; such
