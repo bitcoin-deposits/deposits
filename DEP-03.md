@@ -873,22 +873,27 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    entry of that `QuorumBegin` as well: a manifest chooses its arms, never whose proofs count, or a
    guilty majority would leave out the proof against itself. Vectors: `confiscation_entries.txt`,
    `confiscation_newcomer.txt`.
-   *A proof that turns up later (decision 17, ruled 2026-12-22; every ruleset).* Where the spend's tier,
-   the one its nLockTime names, needs two signers or more, the judge also reads each valid manifest
-   with the shape and the accused taken from the entries its arms chain to, and from any other entry
-   an armer it names signed: an armer plainly held its own entry, so leaving that out excuses
-   nothing. Another member's entry plays no part in this reading, whenever it was signed. If the
-   manifest then rebuilds the spend, the spend is honest. Builders and voters still count every
-   entry, and a voter refuses a proposal that leaves out one it counts. Where one signature is
-   enough this reading never excuses, or a guilty member could leave out the entry that convicts it
-   and take the vault alone; there a judge that holds the later entry and one that does not can
-   differ. Its cost: a judge cannot tell whether a threshold of two or more held another member's
-   entry when it signed (entries are not cosigned, and their heights are their signers' to choose),
-   so such a threshold may leave out a proof against one of its own and keep it in the draw. The
-   proof of a non-conforming update, an unauthorised vault spend or a dereliction still convicts
-   that member on every ledger it operates (DEP-06); for an equivocation alone nobody sends one, and
-   the member loses nothing (cl-deposits `docs/ADVERSARIAL.md`). Vector:
-   `confiscation_newcomer.txt` (`late_punitive`).
+   *A proof that turns up later (decision 17, ruled 2026-12-22 in its middle form; every ruleset).*
+   Where the spend's tier, the one its nLockTime names, needs two signers or more, the judge also reads
+   each valid manifest with the accused taken from the entries its arms chain to, and from any other
+   entry an armer it names signed: an armer plainly held its own entry, so leaving that out excuses
+   nothing. Another member's entry gives no accused in this reading, whenever it was signed, but the
+   shape (punitive or respectful) is still read from every counted entry. If the manifest then
+   rebuilds the spend, the spend is honest. So a proof against an armer that turns up later does not
+   cut that armer from the draw, and a threshold that leaves out an honest punitive entry and builds
+   the respectful spend is not excused. Builders and voters still count every entry, and a voter
+   refuses a proposal that leaves out one it counts. Where one signature is enough this reading never
+   excuses, or a guilty member could leave out the entry that convicts it and take the vault alone;
+   there a judge that holds the later entry and one that does not can differ. Its cost: a judge cannot
+   tell whether a threshold of two or more held another member's entry when it signed (entries are not
+   cosigned, and their heights are their signers' to choose), so such a threshold may leave out a proof
+   against one of its own and keep it in the draw. The proof of a non-conforming update, an
+   unauthorised vault spend or a dereliction still convicts that member on every ledger it operates
+   (DEP-06); for an equivocation alone nobody sends one, and the member loses nothing. Left open until
+   entries are dated (v10): a punitive entry signed later and dated before the spend still turns an
+   honest respectful confiscation into one no judge rebuilds (cl-deposits `docs/ADVERSARIAL.md`).
+   Vectors: `confiscation_newcomer.txt` (`late_punitive`, another shape: excused at no tier) and
+   `confiscation_late_accused.txt` (`late_accuses_armer`: excused at the tiers of two and more).
 4. *Omission is policy, not a fault.* A manifest that leaves out an armer is still valid. Honest
    signers include every armer they saw by the window's close. Leaving one out is no longer
    provable. It becomes a choice the recovery threshold makes, as signing any spend is. **Where the
