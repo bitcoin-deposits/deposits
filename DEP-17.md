@@ -183,7 +183,7 @@ what a descriptor is asked to authorize, for each ledger operation a depositor s
 | `ExitRequest` | `deposit_id` | `spend` | `amount`, `destination` (`exit_address`), `kind` = `exit`; `expires_at_height` when present (dep-20 §3) |
 | `ExitCancel` | `deposit_id` | `spend` | `exit_request_id`, `kind` = `exit_cancel` |
 | `DepositKeyRotate` | `deposit_id` | `update` | `new_descriptor_source` (the new descriptor's text), `sub_op` = `replace` |
-| a receive (dep-08 §receive authorization) | the destination's | `receive` | `transfer_id` for an incoming transfer; none for an offer or an invoice |
+| a receive (dep-08 §receive authorization) | the destination's | `receive` | `ledger_id`, `network`, `kind` (`invoice`, `offer` or `transfer`), and `amount_msats` for an invoice; `max_sats`, `min_sats`, `blocks_valid`, `descriptor` for an offer; `transfer_id` for an incoming transfer |
 | `TransferComplete`, under the lock's `completion_script` | `transfer_id` | `transfer_release` | `transfer_id`; nonce 0, expiry `u32::MAX` |
 
 no ledger operation is presented as dep-16's `accept`, `insert`, `replace`, `delete` or `update_metadata`: a rotation replaces the whole descriptor and is `update`, so a descriptor that dispatches on `operation_type()` names `update` (and may read `operation_arg(sub_op)`) to govern it. vector: `witness_binding.json`, the rotation cases.
