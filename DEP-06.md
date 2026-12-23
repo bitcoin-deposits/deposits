@@ -33,6 +33,15 @@ A fraud proof is a hashable evidence document:
 
 The `evidence_bytes` are canonical and vary by proof type.
 
+**The accused is a party, not 33 bytes.** `accused_pubkey` identifies a party by x (DEP-02, *Keys are compared by x*). A proof that names the accused with the other parity byte, or that carries an update as a parity copy, is a proof of the same fault against the same party: it verifies exactly as the proof as made does, and it is the same proof for every purpose except its hash. So its `proof_hash` differs, and nothing else may: whoever acts on a proof (enters a dispute, arms, reads an entry's grounds, looks for the ledgers the accused operates, refuses to dispute itself, leaves the accused out of a lottery) finds the accused by x, and whatever counts, keeps or deduplicates proofs takes all the forms of one proof as one. One fault earns one entry, one arm, one window and one place in any bounded store, whoever sends it, however often and in whichever forms; the form that arrives second neither adds to the first nor puts it out. The key two such proofs share is
+
+    same_fault = proof_hash of the proof with accused_pubkey written as 02 || x, and every update its
+                 evidence carries (also inside a proof it carries) encoded with its operator_id as 02 || x
+                 and every cosigner key as 02 || x if that leaves the cosignatures' order as it was
+                 (all of them, or else none); hex in lower case
+
+and two proofs with different `same_fault` are different proofs. A proof that the evidence carries as text on a record (`uncredited_proof`) is left as it is: the record holds that text byte for byte. Vector: `accused_form.json`.
+
 The list above is descriptive; `proof_type_byte` is the wire discriminant:
 
 | byte | proof type | | byte | proof type |
