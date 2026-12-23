@@ -83,6 +83,10 @@ evidence shows each step of that reach:
 - `member_active_sequence`: an update the accused signed on its declared ledger after the window
   closed.
 
+The reach is one hop: the discloser's cosignature on the accused's own ledger. A member that learns
+of a proof by any other road is not convicted by this proof, so a key that wants its co-keys held
+to their duty sits on their quorums (DEP-23 §12).
+
 A verifier requires, with D = `original_proof.ledger_id` the defrauded ledger:
 
 1. `original_proof` is not itself a `DisputeDereliction`, and it verifies against D from the updates

@@ -410,6 +410,9 @@ group.
   result. Wallets SHOULD show whether a quorum is a shown draw and MAY prefer those that are.
 - **Before signing a rotation**, a key SHOULD check that every new key is an operator whose
   collateral it can see on chain, and, where a draw is shown, that the new keys are the draw's.
+- **Sit on each other's quorums.** A key is held to its duty to enter a proof only through a
+  cosignature that a co-key puts on its own ledger (DEP-06, `DisputeDereliction`). Keys of one vault
+  SHOULD seat one another.
 - **Standbys** SHOULD NOT share hosting or software with members: keys that fail together are how
   a vault is lost.
 
