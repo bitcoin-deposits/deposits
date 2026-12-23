@@ -1178,7 +1178,11 @@ vault, not left to the winner's goodwill.
     `previous_hash` leads from that `DisputeArmed`, by the same key and with that commitment, back to
     the record and on to a `DisputeEnter` that forks off from that `QuorumBegin` on and before the
     acquire, each update signed by the key, a member of the quorum that `QuorumBegin` seated. An arm
-    whose chain breaks off before such an entry has nothing beneath it. Where a key signed several
+    whose chain breaks off before such an entry has nothing on record beneath it, and has something
+    held back: what is beneath an arm the claim counted whose `previous_hash` names an update the reader
+    does not hold is no verdict for a judge, never "nothing owed", and undecided for the new operator,
+    which goes on asking and credits what turns up (decision 51). The new operator does not wait for it to
+    claim. Where a key signed several
     arms with that commitment, a record counts only if it is beneath each of them: the chain cannot say
     which was drawn, only the key's owner can bring that about, and a second fork signed later so adds
     nothing. A verifier looks for them on the relays too, and while its chain does not show the claim it
@@ -1232,7 +1236,20 @@ vault, not left to the winner's goodwill.
   ledger's quorum in effect, as any other fraud of its operator: the one the new operator's
   `QuorumBegin` seated, or a later one. (None is due before that `QuorumBegin`, so the quorum the
   dispute ended never has one to judge.)
-  Vector: `unhonoured_obligation.txt`, whose `json` lines are proof 11 as broadcast.
+
+  *A record first seen beneath an arm* (decision 51, ruled 2026-12-22). A payment on record only
+  beneath an arm the claim counted, and not on the new operator's own chain, may have been kept back
+  until the residue was due. A verifier that first sees it, at its tip `F`, MUST publish the record
+  and the updates from it to the arm (Kind 9100), and gives the new operator until
+  `T = max(F + service_response_blocks, due)`, the governing `service_response_blocks` and `due` the
+  block the residue is due at. There is one `T` for a ledger, an accused and a payment (its JSON's
+  SHA-256), kept across restarts: a proof shown again is judged against the same `T`. Before `T` the
+  proof is no verdict yet; at or past it, a `proof_update` dated before `T` is rejected (it says
+  nothing of a duty the new operator had until `T`). How much room the new operator keeps for what an
+  unfollowed arm may hold has no number yet.
+  Vector: `unhonoured_obligation.txt`, whose `json` lines are proof 11 as broadcast; `winner_time.json`
+  (`time`: `F`, `service_response_blocks`, `due` and `T`; `stands`: the tip, `T`, the proof update's
+  height and the verdict, `none`, `too_early` or `stands`).
 
 ### Race: Re-establishment vs Confiscation
 
