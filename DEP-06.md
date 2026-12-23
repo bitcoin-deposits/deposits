@@ -531,6 +531,12 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
   of its updates finds none missing. (Found 2026-12-22 on regtest's record, ledger 023f5078: a `DisputeYield` and
   a `QuorumAddMember` at 23, the arm at 28 on the second branch; 59 honest confiscations were found to be none.)
   Vector: `fork_branches.json`.
+- The same for an update of the chain whose parent it lacks while another update stands at the sequence below:
+  which updates are the chain's is told by what the judge has, and an acquire whose own fork it cannot chain
+  back to the entry takes its author's updates from that entry up for the chain's, another branch's among them.
+  (Found 2026-12-22 on regtest's record, ledger 0f8ead80: the first branch's arm and yield at 16 and 17 stood for
+  the chain's `QuorumAddMember`s there, which nobody asked for, and the confiscation at 34554 was found to be
+  none.) Vector: `acquire_branches.json`.
 - Any update an arm stands on: once the relays have finished, a judge MUST check that every `DisputeArmed` of a
   member that entered, off the ledger's chain, chains back through what it has to a `DisputeEnter` of its own
   author's. One that does not leaves no verdict, whatever the relays said they had: a branch they withheld
