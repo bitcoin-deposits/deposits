@@ -42,6 +42,8 @@ The `evidence_bytes` are canonical and vary by proof type.
 
 and two proofs with different `same_fault` are different proofs. A proof that the evidence carries as text on a record (`uncredited_proof`) is left as it is: the record holds that text byte for byte. A disputant records one `ObligationRecord` per fault: a proof whose `same_fault` equals that of a proof already recorded on its fork, or already kept to be recorded, adds no record, and the text first heard is the one kept. Vector: `accused_form.json`.
 
+**Hex in a proof is lower-case.** A proof is JSON, and its `proof_hash` and `same_fault` are over its text: the same bytes written with a digit in upper case would be another proof of the same fault, under another hash. So the rule is on the JSON, before anything is read from it: every string in a proof that consists of hex digits and nothing else (`accused_pubkey`, `ledger_id`, every field of its evidence, every element of an array there, and the same inside a proof it carries) has no digit in upper case, or it is no proof. Every verifier refuses it and so does every door that takes a proof (a broadcast, a `DisputeEnter`'s carried proof, an `ObligationRecord`'s `uncredited_proof`); nothing lower-cases it and goes on (review 2026-12-23: one implementation verified such proofs, with `ledger_id`, a member's key, an `original_fraud_hash` or a txid in capitals, under another `same_fault`; the other read the field by its bytes and took the proof for the lower-case one). Vector: `proof_hex_case.json`.
+
 The list above is descriptive; `proof_type_byte` is the wire discriminant:
 
 | byte | proof type | | byte | proof type |
