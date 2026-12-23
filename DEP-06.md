@@ -537,6 +537,12 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
   (Found 2026-12-22 on regtest's record, ledger 0f8ead80: the first branch's arm and yield at 16 and 17 stood for
   the chain's `QuorumAddMember`s there, which nobody asked for, and the confiscation at 34554 was found to be
   none.) Vector: `acquire_branches.json`.
+- What one signer has at a sequence says nothing of another's there, nor does who published either: a judge asking
+  for the sequences a gap spans asks until it has, at each, an update of every signer whose gap spans it, whoever
+  published them, or the relays have given all they hold there. (Found 2026-12-23 on regtest's record, ledger
+  1445c7f2: one disputant's `QuorumAddMember`s at 14..22 were published only under another key, beside the other
+  disputant's, whose copies filled every page of the read by number; the judge took the sequences as read once the
+  other's came, its arm at 23 reached no entry, and five spends had no verdict.) Vector: `judge_read_publishers.json`.
 - Any update an arm stands on: once the relays have finished, a judge MUST check that every `DisputeArmed` of a
   member that entered, off the ledger's chain, chains back through what it has to a `DisputeEnter` of its own
   author's. One that does not leaves no verdict, whatever the relays said they had: a branch they withheld
