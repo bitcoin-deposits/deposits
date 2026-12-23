@@ -77,7 +77,8 @@ evidence shows each step of that reach:
   accused as its operator, carrying a cosignature whose `member_ledger_hash` is the last update of
   the record path (the disclosure itself when the path is empty). The accused signed over that
   cosignature (DEP-02 §Operator), so from here it holds the proof;
-- `visibility_update`: an update of the defrauded ledger carrying the accused's cosignature, whose
+- `visibility_update`: an update of the defrauded ledger signed by the operator `original_proof`
+  accuses and carrying the accused's cosignature, whose
   `member_ledger_hash` is its declared ledger at or past `link_sequence`. The accused extended the
   defrauded ledger with the proof in hand, and its window opens at this update's signed height;
 - `member_active_sequence`: an update the accused signed on its declared ledger after the window
@@ -99,12 +100,15 @@ A verifier requires, with D = `original_proof.ledger_id` the defrauded ledger:
    `visibility_update`. It seats both the discloser and the accused, and the ledger it lists for the
    accused (`quorum_member_ledger_ids`) is `member_ledger_id`.
 4. The record path chains from the disclosure, the update at `link_sequence` is in the verifier's
-   copy of `member_ledger_id`, is signed by the accused, and carries a valid cosignature citing the
-   path's last update.
-5. `visibility_update` is on D's chain after `quorum_begin_update`, and its cosignature by the
+   copy of `member_ledger_id`, is signed by the accused, and carries a valid cosignature, by the
+   key that recorded the disclosure, citing the path's last update.
+5. `visibility_update` is on D's chain after `quorum_begin_update`, is signed by the operator
+   `original_proof` accuses (a record by a vault key, such as the removal itself, opens no window),
+   and its cosignature by the
    accused verifies and cites an update of `member_ledger_id` at or past `link_sequence`, on the chain
    the update at `member_active_sequence` extends.
-6. The update at `member_active_sequence` is signed by the accused on `member_ledger_id`, is not a
+6. The verifier's copy of `ledger_id` holds an update the accused signed as its operator. The
+   update at `member_active_sequence` is signed by the accused on `member_ledger_id`, is not a
    `QuorumAddMember`, `QuorumRemoveMember` or `QuorumBegin`, and its signed height is at least the
    accused's `dispute_response_blocks` above `visibility_update`'s. The window is the accused's own,
    from its latest `QuorumAddMember` on D at or before that record (DEP-11's default, 144, if

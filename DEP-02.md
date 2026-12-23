@@ -443,7 +443,7 @@ vault keys, standbys included (DEP-23 §4).
 | Type | Name | Size | Used by |
 |---|---|---|---|
 | 100 | reason | variable | DisputeEnter (the type of the proof it carries, in snake_case) |
-| 102 | last_valid_sequence | 8 | DisputeEnter |
+| 102 | last_valid_sequence | 8 | DisputeEnter (the sequence of the accused ledger's last conforming update, as the recorder holds it) |
 | 344 | fraud_proof_hash | 32 | DisputeEnter (the hash of the DEP-06 proof it carries) |
 | 345 | fraud_proof | variable | DisputeEnter (odd; the DEP-06 JSON form of the broadcast proof whose hash is TLV 344, UTF-8) |
 
