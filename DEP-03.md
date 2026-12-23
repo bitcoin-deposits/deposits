@@ -883,9 +883,15 @@ Under `strict-lottery-v8`, "latest" is therefore never used to judge a spend tha
    Before a node proposes or signs a confiscation, a re-arm spend or a subset claim, it MUST have read
    the dispute from its relays, and MUST NOT take a read they did not finish for the whole. One
    party to a dispute cannot hold up the others by publishing without end: a builder or voter reads
-   at most 10,000 events or 32,000,000 bytes of one key's updates of a dispute. What it did read of
-   one that exceeds this counts as anybody's, an arm only with its whole chain from its `DisputeEnter`.
-   Builder and voter may stop at different points of such a flood; the exchange below settles it.
+   at most 10,000 events or 32,000,000 bytes of one key's updates of a dispute. **The flooder rule:**
+   past that limit the reader stops reading that key, and the limit takes no arm away. What it did read
+   of the key counts as anybody's, and so does what it already holds of it (heard live, or read
+   before); an arm counts only with its whole chain from its `DisputeEnter`, whoever published the
+   pieces. A key's re-sent updates (below) are read apart from its own acts, to the same limit; past
+   it the reading of its re-sends ends, and nothing else changes. A member that was deaf to the
+   flooder's arm and one that heard it cut the same arms wherever the deaf one reaches the arm by
+   another read (a fork's next sequence numbers, or another key's re-send); where it does not, builder
+   and voter stop at different points of the flood, and the exchange below settles it.
    (Until 2026-12-17 a key past the limit had no arm at all. A member that published its flood between
    two reads then had an arm for one and none for the other, and nobody confiscated.)
 5. *A judge without a manifest* never proves anything from a failed rebuild. It challenges, and a
@@ -946,6 +952,29 @@ An attachment is measured before it is decoded: more than 40,000 bytes of update
 ignored. Each update in it MUST be of this ledger and signed by its author, as one from a relay. It is kept
 in a bounded store for each signer. Who names an arm that came attached, that it attached, or whose author
 floods the relays, publishes that arm's chain itself before it proposes, or a judge might not find it.
+It publishes each update once: one that every relay already holds under its key is not sent again, so
+neither a restart nor a voter asking again and again makes more copies.
+
+**A re-sent update is labelled** (2026-12-22). An update published under a key that is not its signer's
+carries in its `t` tag `r` and the operation's number (`r54`, `r57`), never the number alone. A read
+of a member's own acts by its key then finds only that member's own, and what it re-sent cannot push
+its own entry out of a judge's bound (review 2026-12-22: 300 re-sent arms left a judge none of the
+member's own, and it would have taken the member for idle). A reader asks for re-sent updates by their
+labels, under each key apart from that key's own acts, and of each update it reads, by any reader,
+counts only its signer's signature. An older build asks for the numbers alone: in its reads by type
+and by author it sees no re-sent update, and each member's own acts unmixed; where it reads a ledger's
+updates whatever their type, it sees them, and takes each, as it always did, as an update of its
+signer. Vector: `resent_update_tags.json`.
+
+**Who reads a dispute, and where each stops.** Each reader's bound is its own; at the bound it does
+what the last column says, never "nobody published it".
+
+| Reader | What it reads | Bound | At the bound |
+|---|---|---|---|
+| Builder and voter (a confiscation, a re-arm spend, a subset claim) | the ledger's updates, then the dispute's types, then each key the chain seated or that operated it: its own acts, then its re-sent updates | 50 pages of all (cl: 20 of everyone), then 10,000 events or 32,000,000 bytes of each key's own, and as many of its re-sent | the flooder rule (§Arm manifests 4); a read the relays did not finish: it proposes nothing and signs nothing until they do |
+| Judge of a spend | the dispute as the builder reads it, and the arm manifests and answers of each key the chain seated or that operated it (7) | 64 answers of each such key, 32 of everyone else's | a read not finished is no verdict on the spend; a key's own answers too large to read are at its own loss |
+| The vault watch | the spent vault's ledger and the answers to its spend challenge | as the judge | it holds the spend and judges it again next pass; the spend is not settled |
+| Dereliction (who entered and armed, before a member is reported or convicted for sitting a dispute out) | each such member's own `DisputeEnter` and `DisputeArmed` (its own acts, signed by it), and everyone's, re-sent ones too | 64 events or 16 MB of the member's own; a few hundred of everyone's | no verdict: more than 64 of its own, a read cut short, or none connected, and it is neither reported nor convicted |
 
 Old builds send no `entries` and read no `result`. With one in the quorum a confiscation goes on as before:
 where they hold the same arms it is signed, otherwise it waits until the relays have given both the same.
