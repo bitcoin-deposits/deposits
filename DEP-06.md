@@ -546,6 +546,10 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
 - A sequence read alone and not to the end (the relay gave pages of copies, or the reader its page limit) where a
   signer whose gap spans it still has no update is not all the relays hold there: the read says so, and no gap is
   taken as read from it.
+- A judge's reading that runs out of time keeps where each of its walks got to, with what it read, and the next goes on
+  from there: down from where it stopped, or, past the end, only what is newer than the newest it saw. A stranger's
+  copies in front of what is read are so read once, not on every reading. A place is never kept without what was read
+  before it.
 - Any update an arm stands on: once the relays have finished, a judge MUST check that every `DisputeArmed` of a
   member that entered, off the ledger's chain, chains back through what it has to a `DisputeEnter` of its own
   author's. One that does not leaves no verdict, whatever the relays said they had: a branch they withheld
