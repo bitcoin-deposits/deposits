@@ -550,6 +550,9 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
   from there: down from where it stopped, or, past the end, only what is newer than the newest it saw. A stranger's
   copies in front of what is read are so read once, not on every reading. A place is never kept without what was read
   before it.
+- What is kept of the ledgers judged is let go, for room, never by the ledger's own reading and complete readings
+  before unfinished ones, the one asked for longest ago first. An unfinished reading let go, or longer alone than all
+  that is kept, is said to be in the judge's no verdict: its next reading starts again.
 - Any update an arm stands on: once the relays have finished, a judge MUST check that every `DisputeArmed` of a
   member that entered, off the ledger's chain, chains back through what it has to a `DisputeEnter` of its own
   author's. One that does not leaves no verdict, whatever the relays said they had: a branch they withheld
