@@ -114,9 +114,10 @@ the recorder's own signature counts when its key is a vault key.
 An update of any other kind is cosigned by the members as before. A record that falls short is not
 a record: nobody signs its move, and it authorises nothing.
 
-**Notice for new keys.** A `QuorumBegin` that seats a key the current vault does not have MUST name
-only keys whose `QuorumAddMember` has a `block_height` at least `key_notice_blocks` below the
-`QuorumBegin`'s `exit_cutoff_height`. Every exit requested by the cutoff is paid by that rotation
+**Notice for new keys.** Each key a `QuorumBegin` seats that the current vault does not have MUST
+have been staged by a `QuorumAddMember` whose `block_height` is at least `key_notice_blocks` below
+the `QuorumBegin`'s `exit_cutoff_height` (or, with none recorded, below its `block_height` less
+`exit_cutoff_margin_blocks`). A key the vault already has needs none. Every exit requested by the cutoff is paid by that rotation
 (DEP-20 §3), so a depositor that does not accept the new keys leaves under the old ones. A ledger's
 first `QuorumBegin` is exempt.
 
