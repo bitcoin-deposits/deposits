@@ -489,6 +489,15 @@ counts. One without the tag, or with a wrong one, is worth the same once the sec
 signer that tags its answers right never depends on that. Each part of an answer sent in parts is an answer
 and carries the tag. Vector: `challenge_answer_tags.json`.
 
+**A relay that is gone.** A judge reads the relays that are there and acts on what they give. But an answer that only a relay now gone holds is not seen, and that nobody answered, or that a member did not enter a dispute, is known only where every relay has been asked. So a verdict that rests on somebody's silence (a lapsed challenge; a `DisputeDereliction`), whether the node is about to publish it, accept it or judge it as the ground of an entry, is no verdict while one of the relays the node is set to use is not connected. The node MUST say which relay it waits for. It does not wait for good, or one dead relay would protect every thief. With `P` half (rounded down) of the fewest `dispute_response_blocks` the node has declared on any ledger it is a member of, at most 144 and 144 where it declared none:
+
+- it waits for a relay that has been gone for fewer than `P` blocks, and not for one that has been gone longer;
+- it waits with one verdict for fewer than `P` blocks in all, counted from its first judgement of it, whichever relays come and go meanwhile.
+
+Both are counted in blocks by the node's own tip, and kept across a restart. After that the verdict is reached on what the others give. Since the node's own time to enter a dispute is at least `2P`, at least half of it is left then. A node SHOULD try a relay that was not there when it started again at intervals, and say which one has been gone for longer than `P`. A relay that is connected and does not finish a read is the case above, not this one. Vector: `relays_gone.json`.
+
+**A challenge nobody could hear.** The window of a challenge is the time others have to answer it. A judge that published one SHOULD NOT prove its lapse before `w` blocks have passed since a relay confirmed the challenge to it (DEP-04 §What is sent once).
+
 **A challenge is read to the end as well.** A signer that misses a challenge does not answer it, and stands
 accused when it lapses. It SHOULD read every challenge of the ledgers it follows, those published while it was
 away too, whatever a stranger heaps on top of them.
@@ -722,6 +731,14 @@ Each step is decided from the ledger and the chain alone, and taken again until 
 
 *What the vault holds.* Of a vault of V, collateral is V × collateral / (reserves + collateral) as the ledger had them, but no more than V less what the ledger *owes*, and no less than the floor the staged members ask (DEP-05); the rest is reserves. What it owes is its obligations and the residue it must credit (§Confiscation obligations). Beside that the reserves SHOULD leave free, where V has room, the slack an operator keeps for payments it has no room for (DEP-10 §Obligation Limits, "Slack"; 1,000,000 msat unless it is set otherwise), so that those credits are never taken from the residue's room, and what else the winner means to credit. A vault that cannot hold both what is owed and the floor cannot be recorded, so a winner MUST NOT spend its claim into one. The slack is wanted and not owed: a winner without a coin to pay for it sizes the vault without it. One spend may take at most 2% of what it moves, or 500 sats if that is more, as its fee. When the claim output cannot spare the fee, or is itself short, the winner adds a coin of its own, for the residue as for the obligations: what it owes is never less for what the claim holds. (The confiscation sized the lottery output for both, DEP-03, and the claim adds the winner's collateral, so only the fees and the floor can be short.) the source is then input 0 and the vault output 0, the coin input 1 and its change output 1. A replacement at a higher fee keeps all of this.
 
+*What the claim should have paid (proposed 2026-12-17).* The vault also holds no less than the lottery output the claim spent plus the pledge the winner's arm declared, less the claim's fee, and then less the fee of each spend on the way. A member MUST refuse a `QuorumBegin` over less, and MUST NOT sign the move of a lapsed vault into less. A winner whose claim kept something back otherwise got its quorum all the same, at the floor: of 49,000,000 sats it could keep 46,490,000, and the depositors' cover fell from 60% to 20%. Nobody proves a `WinnerCollateralDeviation` today. This needs no proof: the winner makes the difference up with a coin of its own, or has no quorum. An honest claim always meets it.
+
+- The arm is the one that counts for the claim's round (DEP-03 §Claim transaction), among those dated at or below the block the lottery output confirmed in. The declared amount counts as no less than what DEP-03 §Eligibility snapshot asked of every participant: what the ledger owes, × collateral / reserves of the disputed vault, plus 5,000 sats. So a smaller arm dated back saves the winner nothing that was promised.
+- The claim's fee is what its inputs hold beyond its outputs. Only 2% of the sum counts, or 5,000 sats if that is more.
+- It stands beside what the ledger owes and is not added to it: the vault holds the larger of the two. A residue that turns up later raises what is owed. It is paid for out of the cover as long as the floor allows, and beyond that by a coin of the winner's.
+
+Vector: `acquisition_quorum.json` (`due`, `values`).
+
 A payment on record that the winner's chain view cannot judge yet is waited for, while the first half of `service_response_blocks` from the acquire has not passed; then the winner goes on without it, and credits it later if its reserves have room. A record nobody can read stops no rotation. Vector: `winner_residue.json` (`amounts`; `slack`).
 
 *What its members check.* Beside DEP-05's checks of any `QuorumBegin` with no vault to rotate, a member asked to cosign an acquirer's first one MUST refuse unless:
@@ -859,9 +876,9 @@ of disputed funds. *(Implementation status, 2026-11-14: cl-deposits orchestrates
 vectors `dispute_rearm.json` and `dispute_armed_round.json`) and, as a recovery voter, answers
 `lottery_rearm_sign`: it follows the lottery from the confiscation through each re-arm spend,
 rebuilds the next round's lottery and the spend, and signs only a byte-identical one through an
-open tier. It can also arm a later round, propose its spend, reveal and claim in it, but does so only
-with `DEPOSITS_REARM_DRIVE=1` (2026-12-17): as it ships, a lottery left unclaimed in a quorum without a
-cl-deposits voter is not armed again.)*
+open tier. It also arms a later round, proposes its spend, reveals and claims in it, unless
+`DEPOSITS_REARM_DRIVE=0` (2026-12-17). Each implementation signs the other's spend and the one drawn
+makes the same claim in either: vectors `rearm_request.json` and `rearm_request_cl.json`.)*
 
 **The re-arm round, deterministically (draft, 2026-11-05).** Every honest voter must rebuild the
 same recovery spend byte for byte, so the round is fixed by public state alone:
