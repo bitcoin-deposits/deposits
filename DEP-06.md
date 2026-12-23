@@ -647,7 +647,14 @@ depth d and the rest at d-1. At k = 7 that is 131 leaves, depth 8, a 289-byte co
 Once a rung of the confiscation confirms (DEP-03 §Confiscation ladder), each participant publishes a `CustodyLotteryReveal`
 event (Nostr Kind 9106) carrying their preimage, within `LOTTERY_REVEAL_CSV = 72` blocks of the
 confiscation's confirmation (the reveal deadline). The signature on the reveal binds
-`(ledger_id, preimage)` to the participant's identity. A participant MUST NOT reveal while no rung
+`(ledger_id, preimage)` to the participant's identity. The Kind 9106 event MUST be authored by the
+participant's operator key (the event's `pubkey` is the x-only form of `member_pubkey`) and tagged
+`l` (the ledger id) and `member` (vector `reveal_author.json`): a reader asks for each disputant's
+reveal by that key, so a reveal under any other key is found by nobody's name, and below a
+stranger's crowded second by nobody at all (deposits-rust signed it with its messaging key until
+2026-12-23; a reader also asks by the delegate key each disputant's own Kind 39100 advertisements
+name, for those). One's own reveal counts as published only if it is one's own: under one's key,
+its content signed by one, of one's own preimage; anyone can publish a 9106 that names another. A participant MUST NOT reveal while no rung
 has confirmed (a rung in the mempool is not a confirmation): two proposers may race confiscations
 over different cuts of the arms (any subset counted as of the confiscation's block is valid), and a
 preimage published before one confirms lets a proposer choose the cut that makes it win. It SHOULD
