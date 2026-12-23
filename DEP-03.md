@@ -677,7 +677,8 @@ honest members together are at most one behind. It is a voter's policy and chang
 is a chain its quorum stands behind. Builders and voters take the one with the higher entry, and
 between equals the one whose fork point has the lower chain hash. A judge excuses a confiscation
 built from either. Deposits that are only on the other branch are not owed by the winner. The pair
-convicts the operator, who signed both (DEP-06, `Equivocation`); it convicts no cosigner (below).
+convicts the operator, who signed both, and every member that cosigned both unless the two are one
+draft and its re-stage (DEP-06, `Equivocation`; below).
 
 *A judge also accepts the reading before this rule*, the lowest sequence a counted entry names, so a
 confiscation made by it stays excused. Until a later ruleset ends that, an operator and a
@@ -750,17 +751,21 @@ evidence:
 | Ground | Keys it convicts |
 |---|---|
 | `NonConformingUpdate`, `NonConformingCosignature` | its accused, and every key that signed the faulty update (operator, and each cosigner whose cosignature verifies) |
-| `Equivocation` | its accused only: a cosignature on both updates convicts nobody |
+| `Equivocation` | its accused, and every key that signed both updates (its cosignature verifies on both), unless the two are one draft and its re-stage: the same ledger, sequence, `previous_hash` and message, only `block_height` and `block_hash` differing, which convicts its accused only |
 | `UnauthorizedVaultSpend` (either form) | its accused, and every key whose signature in the spend's witness verifies (DEP-06 §What a signature covers) |
 | any other (an omission, an expiry) | its accused only |
 
-*Why an equivocation convicts no cosigner.* A draft that falls behind the cosigners' window is
+*Why a re-stage convicts no cosigner.* A draft that falls behind the cosigners' window is
 re-staged (DEP-02): re-dated and cosigned again at the same sequence, so an honest member holds
 cosignatures on two drafts there. The operator signs a draft only once its cosignatures are in, so
-it can sign the dead one too, at any time, and then every member that cosigned both stood convicted:
-the dispute on that proof had no participant, nobody could confiscate, and the vault waited for its
-time tiers, the first of which the operator's key alone spends. Members that cosign two histories
-on purpose are left to the operator's own conviction.
+it can sign the dead one too, at any time; were its cosigners convicted, the dispute on that pair had
+no participant, nobody could confiscate, and the vault waited for its time tiers, the first of which
+the operator's key alone spends. A draft and its re-stage say the same thing (DEP-02 `cosign_data`
+but for its height and block hash), so cosigning both convicts nobody. Two updates that say
+different things at one sequence still convict every key on both: that is how two branches a
+colluding majority cosigned convict it. A member therefore cosigns, at a sequence it has cosigned,
+only a re-stage of that draft, and keeps what it cosigned on disk before its signature goes out (a
+member's policy; it changes no verdict).
 
 Only this dispute's grounds count: a key convicted on another ledger is not excluded here. An
 armer whose key is in `Accused(grounds)` is disregarded before the snapshot, as an ungrounded arm
