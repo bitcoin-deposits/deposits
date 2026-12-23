@@ -981,6 +981,23 @@ what the last column says, never "nobody published it".
 | The vault watch | the spent vault's ledger and the answers to its spend challenge | as the judge | it holds the spend and judges it again next pass; the spend is not settled |
 | Dereliction (who entered and armed, before a member is reported or convicted for sitting a dispute out) | each such member's own `DisputeEnter`s and its own `DisputeArmed`s, each kind on its own filter by its key, only those it signed, read past another's authentic updates published under its key (an operator republishing its ledger's chain does so, older builds included) to 2,000; and everyone's, re-sent ones too | 64 events or 16 MB of each kind of the member's own; a few hundred of everyone's | a bound reached under the member's own key is its own doing (an honest member enters once a dispute and arms once a round, and one act is enough): the verdict is reached on what was read. A read a relay did not give, or none connected: no verdict |
 
+**A member's act held only as another's copy** (2026-12-23). A relay may hold a member's `DisputeEnter` or
+`DisputeArmed` only as a copy that another seated key published, labelled re-sent (DEP-04: a seated member
+fills what a relay lacks). Before a member is reported or convicted for sitting a dispute out, each key the
+ledger's chain has seated or been operated by (by x-only key) is therefore read by name for the re-sent
+labels of the two acts, 64 events at most, and what the accused signed among them counts as its act. The
+keys come from the ledger's own chain, not from its dispute forks, which name nobody.
+
+- A stranger's events under the ledger's tag, whatever their label and number, are in none of these reads.
+- Such a read that did not finish, or that comes back full, is no answer: no verdict, and the judge asks
+  again. A full read is what a key that heaps events over its own copy leaves.
+- The accused's own key is not read this way for itself: its copies hold others' acts, never its own, and
+  what it heaps under its own key holds off no verdict on it (ruled 2026-12-22).
+- The read of everyone's is best effort. Nothing rests an absence on it, and its bound holds no verdict off.
+
+Vector: `member_fill_read.json` (the reads, and the verdict on a member that acted and on one that did not,
+by a judge that holds the ledger and no copy of the act).
+
 Old builds send no `entries` and read no `result`. With one in the quorum a confiscation goes on as before:
 where they hold the same arms it is signed, otherwise it waits until the relays have given both the same.
 
