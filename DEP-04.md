@@ -535,6 +535,17 @@ Where a party holds a lock on one ledger for a lock of its own on another, it co
 
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
 
+### What a wallet warns of in a quorum
+
+Nothing in a ledger's validity says whom a `QuorumBegin` may seat, beyond the cosignatures it carries (decisions 59, 60 and 62 are open). A wallet SHOULD say, before anything that moves or shows money on the ledger, what the quorums on its verified chain give cause to think about. It refuses nothing for them, and the ledger is as it reads. For each `QuorumBegin`, in sequence order:
+
+- **One party seated twice** (`seated_twice`): two of its members share an x-only key (02x and 03x). The vault's script counts one signature in both slots, so that party holds two votes and may meet a tier alone.
+- **The custodian's own key** (`custodian_seated`): a member has the x-only key of the `QuorumBegin`'s author. The custodian votes in its own quorum.
+- **A seat nobody can show was agreed to** (`unconsented`): a member that is not of the quorum before it, by x-only key, whose latest `QuorumAddMember` since that quorum, by the same author, lacks a consent and a member-response that verify: the consent (46) under the member's x-only key over SHA256("COLLATERAL_CONSENT" ‖ the author's 33-byte key ‖ the ledger id as ASCII hex), and the member-response (288) naming the member, the author and the ledger, its signature (290) under the member's key over its tagged hash `deposits/quorum-member-response/v1`. Its node may not know it is seated, or the key may be the author's own.
+- **A winner's strangers** (`winner_strangers`): on a custodian's first `QuorumBegin` after a `DisputeAcquire`, more than half of its members are keys no earlier `QuorumBegin` of the ledger seated and no operator of it held.
+
+The wallet reads these off the chain it holds, its custody reading (§Reading a long ledger) or the whole, and reaches the same warnings in any order. They cost nothing to compute and need no ruling. They do not make a ledger safe: keys an author holds can carry consents that verify, and a winner's quorum of outsiders who consented is honest. What a warned depositor can do is §Withdraw (Conforming Wallet Checks, 6): only at the next rotation, which the warned quorum signs. Vectors: `seat_warnings.json`, `seat_consent_check.json`.
+
 ## Conforming Wallet Checks
 
 The protocol's guarantees to a depositor hold only if the wallet performs the following. A wallet that omits any of them can be defrauded without any protocol participant misbehaving provably.
