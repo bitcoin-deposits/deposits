@@ -543,6 +543,9 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
   1445c7f2: one disputant's `QuorumAddMember`s at 14..22 were published only under another key, beside the other
   disputant's, whose copies filled every page of the read by number; the judge took the sequences as read once the
   other's came, its arm at 23 reached no entry, and five spends had no verdict.) Vector: `judge_read_publishers.json`.
+- A sequence read alone and not to the end (the relay gave pages of copies, or the reader its page limit) where a
+  signer whose gap spans it still has no update is not all the relays hold there: the read says so, and no gap is
+  taken as read from it.
 - Any update an arm stands on: once the relays have finished, a judge MUST check that every `DisputeArmed` of a
   member that entered, off the ledger's chain, chains back through what it has to a `DisputeEnter` of its own
   author's. One that does not leaves no verdict, whatever the relays said they had: a branch they withheld
