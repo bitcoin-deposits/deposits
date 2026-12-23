@@ -466,22 +466,27 @@ published its answer afterwards: judges that challenged a theft, waited out thei
 confiscated in good faith were convicted by the answer the thief had held back. Nothing in an answer says when
 it was given. So an answerer records it: a signer of the spend that answers it (its rotation's `QuorumBegin`)
 appends a `QuorumChallengeAnswer` (DEP-02 type 48: the challenged spend, and the answering updates in
-`challenge_answer`) to a ledger of its own whose quorum is active, cosigned at the threshold as any update, and
+`challenge_answer`) to the ledger the spend's governing `QuorumBegin` seats it by (`quorum_member_ledger_ids`;
+for the spent ledger's operator, the spent ledger itself), cosigned at the threshold as any update, and
 publishes it as the `record` of its answer (Kind 9112, DEP-04). A member that cosigns one MUST publish the
 answer it carries (Kind 9112) when it signs, as for a challenge. An answerer records one per spend; a
 judge counts one per answerer, its earliest dated, and ignores the others.
 
 An answer record **counts** for a spend iff it decodes (within its bounds), names that spend (ledger, txid and
-anchor), its operator's key (x-only) is among the keys that signed the spend's input, it is the next update of
-a chain of that key's own ledger the judge holds from its `LedgerOpen`, that chain replays, its
-`block_height` is not below its predecessor's (DEP-02), it carries its cosignatures at the threshold that
-chain's quorum sets for it, and its updates answer the spend as a rotation answer does (above). Its date is
+anchor), its operator's key (x-only) is among the keys that signed the spend's input, it is on the ledger
+that key is seated by (above: a ledger opened afterwards, its every update dated back, would date an answer at
+will), it is the next update of that ledger's chain as the judge holds it from its `LedgerOpen`, that chain
+replays, its `block_height` is not below its predecessor's (DEP-02), no other update by its operator stands
+at its sequence (an equivocation dates nothing; a disputant's fork is not one), its ledger has a quorum and
+the record carries the cosignatures that quorum's threshold asks (a strict majority, before `quorum_expiry`:
+DEP-05 §Lifecycle cosigns no such operation after it), and its updates answer the spend as a rotation answer
+does (above). Its date is
 its `block_height`, which its cosigners signed within the tolerance `t` = 6 blocks (DEP-02). One that does not
 decode, of a discriminant a build does not know, or too large, is skipped, never a throw. A record of a
 confiscation answer is not counted (open: a confiscation's answer is public state and needs none).
 
 A confiscation of the vault that rests on a lapsed challenge (its dispute's ground, DEP-03 §Grounded arms) does
-not convict a signer of it, the spend's answer notwithstanding, iff:
+not convict a signer of it, the spend's rotation answer notwithstanding, iff:
 
 - the signer had challenged the spend itself: its own cosigned `QuorumChallenge` of it, on its own ledger,
   dated `H`, with `w` the window above;
@@ -495,10 +500,12 @@ block its signers saw, so an answer recorded in time is one the judge could have
 signer whose answer was recorded too late to be read lost its vault by its own delay: slow, but eventually
 correct. An answer that came later still excuses the spend's signers for every other judge (above).
 
-What a colluding quorum can do: an answerer whose own quorum colludes dates its record as it likes, at or after
-the last update its ledger had published. It saves its own member, and it convicts the judges that confiscated
-in good faith. It cannot date a record below its own ledger's tip: a ledger that has moved on past `H + w + t`
-can backdate nothing. Vector: `answer_excuse.json` (`excuse` and `sign` at `H + w + t`, `+ 1`, `H + w + 2t`,
+What a colluding quorum can do: an answerer and a strict majority of its seated ledger's quorum date its record
+as they like, before that quorum's expiry and at or after the last update by its operator there. They convict
+the judges that confiscated in good faith; they save nobody's vault. They cannot date a record below or beside
+an update its ledger had published: a seated ledger that has moved on past `H + w + t` can backdate nothing, and
+a judge that reads such an update before it signs is safe from that signer. A confiscation's answer is public
+state, which no record dates: a late one convicts as before (open, decision 64). Vector: `answer_excuse.json` (`excuse` and `sign` at `H + w + t`, `+ 1`, `H + w + 2t`,
 `+ 1`; `records` the encoding and its bounds).
 
 **A read cut short found nothing out.** Anyone can publish large events under a ledger's tag, and so can the
