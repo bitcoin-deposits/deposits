@@ -40,7 +40,7 @@ The `evidence_bytes` are canonical and vary by proof type.
                  and every cosigner key as 02 || x if that leaves the cosignatures' order as it was
                  (all of them, or else none); hex in lower case
 
-and two proofs with different `same_fault` are different proofs. A proof that the evidence carries as text on a record (`uncredited_proof`) is left as it is: the record holds that text byte for byte. Vector: `accused_form.json`.
+and two proofs with different `same_fault` are different proofs. A proof that the evidence carries as text on a record (`uncredited_proof`) is left as it is: the record holds that text byte for byte. A disputant records one `ObligationRecord` per fault: a proof whose `same_fault` equals that of a proof already recorded on its fork, or already kept to be recorded, adds no record, and the text first heard is the one kept. Vector: `accused_form.json`.
 
 The list above is descriptive; `proof_type_byte` is the wire discriminant:
 
