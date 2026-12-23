@@ -225,6 +225,7 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 44 | QuorumRemoveMember | Quorum |
 | 46 | QuorumJoin | Quorum |
 | 47 | QuorumChallenge | Quorum (DEP-06 §Spend challenge) |
+| 48 | QuorumChallengeAnswer | Quorum (DEP-06 §Spend challenge, decision 48: an answerer's dated record of its answer) |
 | 20 | DepositOpen | Deposits |
 | 21 | DepositClose | Deposits |
 | 23 | DepositKeyRotate | Deposits |
@@ -323,6 +324,8 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 360 | challenged_ledger_id | 32 | QuorumChallenge (the ledger whose vault was spent) |
 | 362 | challenged_txid | 32 | QuorumChallenge (the spend, internal byte order) |
 | 364 | challenged_anchor | 32 | QuorumChallenge (the spend's anchor `H`, DEP-03 §On-Chain State Anchor) |
+| 360, 362, 364 | as QuorumChallenge | 32 each | QuorumChallengeAnswer (the challenged spend) |
+| 376 | challenge_answer | variable | QuorumChallengeAnswer (repeated u32 BE length then the answering update's TLV, in order. At least one and at most 64 updates, and at most 250000 bytes of them together: checked at decode and in the fold, and a record outside them is refused. 64 is what a judge reads of one key's answers to a spend; 250 kB is where a judge may stop at one answer, the largest on record being 98 kB (DEP-06 §Spend challenge). Vector `answer_excuse.json`) |
 | 310 | offer_event_id | 32 | DormancyAccept (Kind 9110 event id) |
 | 312 | accepted_total_msats | 8 | DormancyAccept |
 | 300 | exit_address | variable | DormancyAccept (the receiver's funding scriptPubKey) |
