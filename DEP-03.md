@@ -765,7 +765,10 @@ but for its height and block hash), so cosigning both convicts nobody. Two updat
 different things at one sequence still convict every key on both: that is how two branches a
 colluding majority cosigned convict it. A member therefore cosigns, at a sequence it has cosigned,
 only a re-stage of that draft, and keeps what it cosigned on disk before its signature goes out (a
-member's policy; it changes no verdict).
+member's policy; it changes no verdict). An operator, in turn, holds the sequence of a draft some
+members cosigned: it re-stages that draft until it commits, and stages no other operation at that
+sequence, across restarts too (an operator's policy; those members would refuse any other). Ruled
+2026-12-22 (decision 57, option (f)).
 
 Only this dispute's grounds count: a key convicted on another ledger is not excluded here. An
 armer whose key is in `Accused(grounds)` is disregarded before the snapshot, as an ungrounded arm
