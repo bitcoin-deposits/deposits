@@ -523,8 +523,14 @@ limit on the ledger. A spend that does rebuild from what it has is excused all t
   that update is not on the ledger's chain. An entry of anyone else does not count: anyone can name a sequence that is not there.
 - With a replica, any sequence below the last one it has of that chain. Past it the chain ends once the relays have
   finished and have nothing of a custodian's there: else one member could hold off every verdict by naming a number.
-- Any sequence between two updates of one fork, until the relays have finished and do not have it. A fork holds
-  operations of any kind there (its disputant seats a quorum of its own), so a read by operation misses them.
+- The parent of an update of a fork that is not a `DisputeEnter`, until the relays have finished and do not have
+  it: the sequences from the highest of the same signer's below it that the judge has, that one included, up to
+  the one below it. A fork holds operations of any kind there (its disputant seats a quorum of its own), so a read
+  by operation misses them. It is the parent that is lacking, not a number: a disputant that yielded and entered
+  again signed two branches, two updates at the same sequences, and a read of the sequences missing between two
+  of its updates finds none missing. (Found 2026-12-22 on regtest's record, ledger 023f5078: a `DisputeYield` and
+  a `QuorumAddMember` at 23, the arm at 28 on the second branch; 59 honest confiscations were found to be none.)
+  Vector: `fork_branches.json`.
 
 Everyone's updates stand under one ledger tag, so a judge SHOULD ask for the dispute's own operations first (`t`),
 then for the rest by sequence (`n`), the custodians' and the disputants' by name before anybody else's, and for
