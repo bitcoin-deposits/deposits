@@ -99,6 +99,9 @@ the recorder's own signature counts when its key is a vault key.
   after it. Until the removal's move confirms, `T` is still that of the vault being spent.
 - A key that holds a valid proof (DEP-06) against another key MUST NOT sign a record, or a move,
   that reaches its number only with that key's signature.
+- A key that holds a valid proof against a ledger's operator MUST NOT cosign another update of
+  that operator's on that ledger. It signs the removal, and nothing of the operator's until the
+  removal's move confirms.
 
 An update of any other kind is cosigned by the members (§2, DEP-05). A record that falls short is not
 a record: nobody signs its move, and it authorises nothing.
@@ -360,7 +363,7 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   the accused cosigns with a `member_ledger_hash` that reaches the proof. It is judged by what the
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
   own `DisputeEnter` (§5), on its declared ledger, within `dispute_response_blocks` by that ledger's
-  heights.
+  heights. The evidence carries each step of the reach (DEP-06 §Proof Construction).
 - **`VaultSignatureRefusal` (12).** Against a key of a vault, for a final record `R` whose move
   has not confirmed. The evidence is `R`; an update the accused signed, as operator or cosigner,
   whose causal chain reaches `R` (DEP-19 §8), at height `v`; and an update the accused signed at a

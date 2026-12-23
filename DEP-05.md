@@ -203,6 +203,7 @@ Quorum members must maintain a full state replica of any ledger they co-sign for
 - **while the ledger is vacant**: a `QuorumRemoval` with a `vacate_reason` is recorded and no `OperatorSeat` follows it. A vacant ledger takes only `QuorumRemoval` and `OperatorSeat` (DEP-23 §5, §7);
 - **from any key but its operator**: the key its `LedgerOpen` names or, after a succession, the key of its latest `OperatorSeat` (DEP-23 §8). A removed operator's updates extend nothing;
 - **that leaves a removal the member signed**: a key that signed a `QuorumRemoval` MUST NOT cosign an update of that ledger that does not extend it, until another authorised move of the vault has reached `final_depth` (DEP-23 §4);
+- **while it holds a valid proof against the ledger's operator**: it signs the removal, and nothing of the operator's until the removal's move confirms (DEP-23 §4);
 - **past `quorum_expiry`**, when the update moves value (§Cosignature Threshold).
 
 An expiry freezes nothing else: the operator's re-establishment (`QuorumBegin`, §Cosignature Threshold) is exactly the record the vault's keys must still be able to sign.

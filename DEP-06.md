@@ -57,37 +57,63 @@ The list above is descriptive; `proof_type_byte` is the wire discriminant:
 Bytes 6, 7 and 11 are not assigned.
 
 For `DisputeDereliction` (DEP-23 §10), `accused_pubkey` is the derelict member, `ledger_id` the
-ledger it is slashed on (one it operates), and
+ledger it is convicted on (one it operates), and
 
     evidence_bytes = ascii_hex(original_fraud_hash) || ascii_hex(disclosure_update)
                   || ascii_hex(quorum_begin_update) || ascii_hex(visibility_update)
                   || ascii_hex(member_ledger_id) || ascii_hex(member_pubkey) || u64_le(member_active_sequence)
+                  || u64_le(link_sequence) || ascii_hex(path_1) || … || ascii_hex(path_n)
 
-where the three updates are signed updates in their DEP-02 encoding. The evidence also carries
+where every update is a signed update in its DEP-02 encoding. The evidence also carries
 `original_proof`, the whole proof the member ignored; `original_fraud_hash` must be its proof hash, so
-the hash commits to it. A verifier requires:
+the hash commits to it. What the accused saw is what its own signatures reach (DEP-19 §8), and the
+evidence shows each step of that reach:
 
-1. `original_proof` is not itself a `DisputeDereliction` and verifies against the
-   defrauded ledger D = `original_proof.ledger_id`, using the verifier's own copy of D (operator
-   chain). A verifier that holds none of D, or cannot verify that proof type, rejects.
-2. `disclosure_update` is a signed `DisputeEnter` on its recorder's own declared ledger (DEP-23 §5)
-   whose `fraud_proof_hash` (DEP-02 TLV 344) is `original_fraud_hash`.
+- `disclosure_update`: a co-member's `DisputeEnter` carrying the proof, on that co-member's declared
+  ledger;
+- `path_1 … path_n` (the **record path**, possibly empty): the updates that follow the disclosure
+  on that ledger, each extending the one before, up to the one a cosignature cites;
+- `link_sequence`: an update of the accused's declared ledger `member_ledger_id`, signed by the
+  accused as its operator, carrying a cosignature whose `member_ledger_hash` is the last update of
+  the record path (the disclosure itself when the path is empty). The accused signed over that
+  cosignature (DEP-02 §Operator), so from here it holds the proof;
+- `visibility_update`: an update of the defrauded ledger carrying the accused's cosignature, whose
+  `member_ledger_hash` is its declared ledger at or past `link_sequence`. The accused extended the
+  defrauded ledger with the proof in hand, and its window opens at this update's signed height;
+- `member_active_sequence`: an update the accused signed on its declared ledger after the window
+  closed.
+
+A verifier requires, with D = `original_proof.ledger_id` the defrauded ledger:
+
+1. `original_proof` is not itself a `DisputeDereliction`, and it verifies against D from the updates
+   of D before `visibility_update` alone, using the verifier's own copy of D. A verifier that holds
+   none of D, or cannot verify that proof type, rejects.
+2. `disclosure_update` is a signed `DisputeEnter` whose `fraud_proof` (DEP-02 TLV 345) is
+   `original_proof` and whose `fraud_proof_hash` (TLV 344) is `original_fraud_hash`, recorded by a
+   key other than the accused.
 3. `quorum_begin_update` is the record of D, in D's chain, whose vault governs at
-   `visibility_update`, and it seats both the discloser and the accused, who are different keys.
-4. `visibility_update` is an update of D carrying a valid cosignature by the accused whose
-   `member_ledger_hash` reaches the disclosure (DEP-19 §8). Its signed height opens the window: the
-   window is judged by what the accused's own signatures reach, never by a height someone else wrote.
-5. `member_active_sequence` names an update the accused signed on `ledger_id` at least its own
-   `dispute_response_blocks` after `visibility_update`. The window is the accused's own, from its
-   latest `QuorumAddMember` on D at or before that record (DEP-11's default, 144, if absent).
-   No window value is carried, and any carried one is ignored.
-6. No `DisputeEnter` carrying the proof, signed by the accused on its declared ledger at a height no
-   later than that deadline, is known to the verifier. Such an update rebuts the proof, whoever
-   presents it.
+   `visibility_update`. It seats both the discloser and the accused, and the ledger it lists for the
+   accused (`quorum_member_ledger_ids`) is `member_ledger_id`.
+4. The record path chains from the disclosure, the update at `link_sequence` is in the verifier's
+   copy of `member_ledger_id`, is signed by the accused, and carries a valid cosignature citing the
+   path's last update.
+5. `visibility_update` is on D's chain after `quorum_begin_update`, and its cosignature by the
+   accused verifies and cites an update of `member_ledger_id` at or past `link_sequence`, on the chain
+   the update at `member_active_sequence` extends.
+6. The update at `member_active_sequence` is signed by the accused on `member_ledger_id`, is not a
+   `QuorumAddMember`, `QuorumRemoveMember` or `QuorumBegin`, and its signed height is at least the
+   accused's `dispute_response_blocks` above `visibility_update`'s. The window is the accused's own,
+   from its latest `QuorumAddMember` on D at or before that record (DEP-11's default, 144, if
+   absent). No window value is carried.
+7. No `DisputeEnter` carrying the proof is recorded by the accused on `member_ledger_id` after the
+   update `visibility_update` cites and at or before `member_active_sequence`. Such an update rebuts
+   the proof, whoever presents it. One recorded before the accused cosigned D again is no answer: a
+   key that holds a proof against an operator signs nothing more of that operator's (DEP-23 §4).
 
 Every update is dated by its signed `block_height` alone; its `block_hash` is never resolved
-(DEP-02 §Block height and hash). The proof is
-self-evident and needs no embedding.
+(DEP-02 §Block height and hash). No height written by anyone but the accused opens or closes the
+window, so a disclosure nobody showed the accused convicts nobody, and a `DisputeEnter` dated back
+acquits nobody. The proof is self-evident and needs no embedding.
 
 For `UncreditedOnchainPayment` with offer evidence (JSON variant `UncreditedOnchain`):
 
