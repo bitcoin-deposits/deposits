@@ -399,7 +399,7 @@ The operator records it when it forms or rotates a quorum; it governs until the 
   operation carries, as before.
 
 A wallet signs an `expiry` within the window of the quorum it is addressing; its default is its
-chain tip plus 144 blocks, capped at that window. The height is the one DEP-17's expiry rule
+chain tip (DEP-04 §"The height a wallet goes by") plus 144 blocks, capped at that window. The height is the one DEP-17's expiry rule
 reads: the carrying update's `block_height`, which DEP-02 §Block height and hash bounds to the
 operator's tip. Vector: `cosign_expiry_window.json` (the decision); the TLV encoding is in
 `quorum_begin_expiry_window.json`.

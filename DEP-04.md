@@ -171,7 +171,7 @@ Operators publish NIP-33 replaceable events advertising their terms. The `d` tag
 - Deposit limits (min/max)
 - Access-control flags (whether `deposit_open` requires an attestation; allowed lightning-address domains)
 - Relay URL
-- Operator's observed Bitcoin chain tip at publish time (informational; clients that need a fresh tip SHOULD prefer the Kind 39101 price-oracle stream — see §Price Oracle below)
+- Operator's observed Bitcoin chain tip at publish time (informational; what a client does with it: §"The height a wallet goes by" below)
 - `guarantees` — *(optional)* a machine-readable guarantee matrix that wallets route on. See §Guarantee Matrix below.
 - `capabilities` — *(optional)* the operator's advertised DEP-16 capability set. See §Capabilities below.
 
@@ -298,6 +298,40 @@ A wallet holds a ledger id, which is derived from the `LedgerOpen` of the operat
 **An answer not taken is not a timeout.** When a wallet's wait ends and the only answers it saw were signed by keys it does not take (not the operator's, not a delegate the operator's advertisement names, no valid delegation carried), it MUST say that an answer came and why it did not count, naming the key, and not report a timeout. This tells the user nothing an observer of the relay does not see. Vector: `delegated_response.json`.
 
 A wallet that cannot build the chain does not know the operator. It MAY still ask what changes nothing (a balance, a quote) of whoever the newest advertisement names, and MUST show the answer as unverified; it MUST NOT send a request that moves value.
+
+### Reading a long ledger (PROPOSED)
+
+*Proposed, awaiting a ruling. Until then a wallet reads the whole chain (§Wallet trust path).*
+
+To name a ledger's operator a wallet verifies its chain from the `LedgerOpen`. That grows with every payment the ledger ever made: on a ledger of 795,000 updates it took ten to fifteen minutes and gigabytes of memory, where the updates that decide whose the ledger is were 107. A wallet MAY instead read only those.
+
+**What it reads**, by the tags of kind 9100 (`d` the ledger, `t` the operation, `n` the sequence):
+
+1. The custody updates: `t` in 1, 12, 43, 44, 45, 46, 54, 55, 56, 57, 60, 106, page by page to the end. An update by a key that no update read so far seated (in a `QuorumAddMember` or `QuorumBegin`), and that is not the ledger's opener, is dropped before its signatures are checked.
+2. The newest 100 updates of its opener and of each author of a `DisputeAcquire`, asked for by the nostr keys that sent that author's custody updates, each key apart. An update need not be sent by its author's own key.
+3. The update a dispute stands on, by its sequence, where it is none of these.
+
+Relays cap an answer. When one second holds more than a relay hands out, which anyone can bring about, the wallet asks again for what the keys already known to send this ledger's updates sent, and gives up if that is cut short too. What several relays return is taken together: a relay can add to a reading or leave something out of it, and only together can they hide an update.
+
+**What it makes of them.** From the `LedgerOpen` that derives the ledger's id, it folds the custody updates in order on a state without balances. Each must be authentic, by whoever may write it there, and cosigned at its tier by the quorum in force before it, exactly as on the whole chain. Two at neighbouring sequences must link by `previous_hash`. So must everything written without cosigners: a dispute fork, and a custodian's updates up to its first `QuorumBegin`. A dispute counts when it reaches a `DisputeAcquire` and stands on an update of the operator's that the quorum cosigned. Where several do, they rank as on the whole chain: the one with an acquire, then the one that reaches higher.
+
+There is **no reading**, and the ledger is unverified, when:
+
+- two different custody updates at one sequence are both cosigned;
+- the newest of its operator's updates is signed by a key the quorum read does not seat, or by a majority of that quorum after its term. A copy of an update with a seated key's parity byte flipped is not such an update: it verifies and has the update's hashes, and is absent (DEP-02, "A hash does not name one update"; found merging the reader-poison gate, 2026-12-22);
+- a member that is not the operator read began a quorum on this ledger, and its acquire or what its dispute stands on is not shown;
+- the relays did not finish answering.
+
+**A transfer** is read by its id: the `TransferLock` (`t` 70, the wallet's deposit in tag `i`) and any `TransferComplete` or `TransferFail` (71, 72) since it, each by the operator and cosigned by the quorum in force at its sequence. A lock with no settlement shown is pending. A wallet that cannot read all of the settlements since the lock MUST NOT call it pending, and "no such lock shown" is not "never made".
+
+**What this does not prove**, and the whole chain does:
+
+- That the payments are good. A `TransferLock` whose source had no funds, or whose depositor never signed, breaks a rule, and a reader of the whole chain takes it for absent. Here it counts if a majority of the quorum cosigned it. That majority can as well cosign a false balance or confiscate the vault, and what it signed is evidence against each of them (DEP-06).
+- That no custody update is missing between two that are not neighbours. The later one's cosigners vouch for it. One that nobody shows is noticed by the rules above when the ledger went on after it, and not otherwise. A renewal that keeps the same members is noticed once they sign past the term they had.
+
+Neither reading helps against a relay that hides everything since some moment: it shows the ledger as it was then. A wallet asks more than one relay.
+
+A wallet SHOULD offer the whole-chain reading as well, where its user can wait for it and has the memory, and MAY keep what it came to. Vector: `vectors/custody_read.json`.
 
 ### Why this isn't NIP-26 / DEP-04 subkey attestation
 
@@ -437,12 +471,8 @@ Operators publish a NIP-33 replaceable event (`d`=`btcusd`, kind `39101`) carryi
 
 - `pair` — currency pair. Reserved for future expansion; only `BTCUSD` is currently published.
 - `price` — BTC/USD spot price the operator observed (operators MAY source this from any oracle of their choice; clients SHOULD aggregate across operators rather than trust a single publisher).
-- `block_height` — *(since 2026-05)* the publishing operator's observed Bitcoin chain tip at the moment of publication. `0` means the publisher didn't include one (older daemons). Wallets ignore `0` and pick the highest non-zero value across all observed publishers.
+- `block_height` — *(since 2026-05)* the publishing operator's observed Bitcoin chain tip at the moment of publication, `0` when it gave none. Anyone can publish this event, so a wallet MUST NOT sign, or decide anything, by this height (§"The height a wallet goes by").
 - `timestamp` — the operator's wall clock at publish (UNIX seconds). Non-load-bearing — Nostr's `created_at` is the canonical event time.
-
-The chain-tip piggyback lets light clients (browser wallets, gateways, explorers) learn the current Bitcoin height without running a node or polling an external block explorer. It is *not* a consensus-critical feed — clients use it for liveness checks (quorum-freshness, lock-timeout sanity) where being a few blocks stale is harmless. Anything that needs a tamper-evident height (e.g. fraud-proof verification) MUST anchor against an actual block hash, not this field.
-
-Wallets sample multiple recent events (typical limit: 5–10) and use the highest `block_height` seen, breaking ties by `created_at`. A single bad publisher cannot drag the tip backwards because `block_height` only ratchets up.
 
 ## Wallet Pre-Open Quorum-Freshness Check
 
@@ -452,7 +482,7 @@ The check uses two pieces of data already on the wire — no new operator-publis
 
 1. **Quorum expiry block** — the `quorum_expiry` field (TLV type 86, see DEP-02 §TLV Field Tags) of the most recent `QuorumBegin` (op discriminant 12, see DEP-02 §LedgerOperation discriminants) in the target ledger's Kind 9100 stream. If the ledger has no `QuorumBegin` on record, the operator hasn't activated a quorum yet and the wallet MUST refuse: there is no cosign path at all.
 
-2. **Chain tip** — the highest `block_height` observed on a recent Kind 39101 price-oracle event (see §Price Oracle above).
+2. **Chain tip** — the height the wallet goes by (§"The height a wallet goes by" below).
 
 Decision rule:
 
@@ -462,11 +492,62 @@ Decision rule:
 | `tip ≥ quorum_expiry` | refuse to open (operator's quorum is past the expiry block) |
 | `quorum_expiry - tip < 144` blocks | warn but allow (≈ 1 day of headroom remaining) |
 | `quorum_expiry - tip ≥ 144` blocks | proceed |
-| `tip == 0` (no price feed observed) | skip the chain-tip half of the check; the QuorumBegin presence check still applies |
+| the tip rests on the operator's word alone | proceed as above, and say that the operator says so: its word can show that the quorum ended, never that it has not |
 
-Both inputs are fetched independently of the operator's own Kind 39100 advertisement. The advertisement's `current_block` and `quorum_state` fields are operator-self-reported and replaceable — they remain in the ad for at-a-glance debugging but wallets MUST NOT use them for the freshness gate. The Kind 9100 `QuorumBegin` is co-signed by a quorum majority and the Kind 39101 tip is corroborated across the publishing operator set, so neither can be unilaterally forged stale-true by a single operator.
+The `QuorumBegin` is co-signed by a quorum majority. The advertisement's `quorum_state` is the operator's own word and replaceable: wallets MUST NOT use it here.
+
+### The height a wallet goes by
+
+A wallet needs the chain's height for the `expiry` of what it signs (DEP-05 §Operation expiry window), for the `timeout_height` of a lock, and for the check above. A false one does more than have a request refused. An operation whose `expiry` is far off is taken as soon as the quorum's window comes to reach it, or at once by a quorum that recorded no window; so whoever kept the request of a payment that "failed" can have it carried out months later, after the depositor has paid another way.
+
+- **Floor:** the `block_height` of the newest update on the ledger's verified chain. Its quorum signed it, within a few blocks of the tip.
+- **Past the floor:** an explorer or node the user configured; where there is none, the ledger's own operator: its signed answer to a `balance_query` of the wallet's own, with a random `ask` (DEP-08), else its advertisement's `current_block` if the advertisement's `created_at` is within 20 minutes of the wallet's clock either way. A relay can serve an old advertisement, really signed, and its block is old: an advertisement never outweighs the answer, and an older one tells nothing. Where the height a wallet goes by only an advertisement told, a lock must have 12 blocks left past it, not 6, before the wallet gives up its secret to go on with it (§What is sent once): the height is up to 20 minutes old, and the blocks mined since come on top. A refusal names who told the height and how to give a better one (a height the user gives, or an explorer). A relay that withholds the operator's answer then costs a refusal at worst. What is left: 20 minutes that bring more than 6 blocks, which is rare, leave less than the 6 to land. Never another publisher's word, and never another ledger's operator's.
+- **Ceiling:** no `expiry` is signed past the `quorum_expiry` in force. Past that height the quorum signs nothing but a new quorum (DEP-05), so nothing is signed for the ledger either.
+- **None known:** nothing is signed. An `expiry` of `u32::MAX` is never signed.
+
+**A lock to reveal against.** A wallet that gives up a secret for a lock first finds the lock on the ledger's verified chain: to its own deposit, behind its own hash or point, for at least the agreed amount. The lock must still be open when the completion lands, so its `timeout_height` must be at least 6 blocks past the height the wallet goes by. Two things bound that height:
+
+- The newest update of the chain may be days old on a quiet ledger, and says only that it is *at least* that height.
+- The ledger's operator gains by a reveal that comes too late: it returns the lock and has the secret. Its word may raise the height here, never be the proof that there is time.
+
+So the wallet asks an explorer or node the user configured. Without one it may reveal only a secret it made itself within the last hour, by its own clock, since no lock for a secret is older than the secret; the `timeout_height` must then be 12 blocks past the highest height known (6 to land, 6 that members tolerate, §Block height and hash of DEP-02), and one more for every ten minutes since the secret was made. Otherwise it does not reveal, says so, and asks for an explorer. Keeping the secret costs a wait until the lock is returned; giving it up too late costs the payment.
+
+Where a party holds a lock on one ledger for a lock of its own on another, it compares the two `timeout_height`s with each other: they count the same blocks.
+
+**A request nobody answered** is not a payment that failed. Whether it was paid, the wallet says off the verified chain. That it was not, it says in three cases:
+
+- the chain shows it returned;
+- the chain shows every update up to past the operation's `expiry`, and not the operation;
+- it is a lock that only the wallet's own secret completes, and the wallet has told nobody the secret. Nobody can take the money then, whatever becomes of the lock. The lock can still land until the operation's `expiry`, and then holds the money until its `timeout_height`: the wallet says both heights.
+
+**Trying again.** One secret opens every lock behind its hash, so a second lock for the same payment hash is a second payment, whoever asked for it. A wallet signs one only when the first has come to nothing: the chain shows it returned, or shows every update up to past its `expiry` and not the lock. An operator's or a bridge's word that the payment failed is not that. Until then a further try sends the request that was signed the first time; the ledger takes it once. The wallet therefore stores the signed request before it sends it, and when it has no record (it was restored) it looks for such a lock on the paying ledger's verified chain.
+
+- *Other terms.* A further try may need another fee, amount or route. As long as the ledger has not taken the first request, the new one takes its place: from the same deposit, with the same `nonce`, the same `expiry` and, for a transfer, the same `transfer_id`. A ledger takes one of the two, because it refuses the second operation with a nonce it has accepted (DEP-17 §nonce and expiry), and an operator that commits both, with the members that sign for it, is convicted by the two. A nonce or an expiry of its own would make it a second payment.
+- *A list that was lost, and a chain cut short.* A relay may serve a chain that ends before the first lock, and a restored wallet cannot see that. So it asks the operator how far the ledger goes (`balance_query`, DEP-08), and signs nothing new unless the chain it verified reaches there. And it takes the nonce from the payment itself, so that the same wallet signs for the same payment with the same nonce, list or no list: the first 8 bytes, big-endian, shifted right by one bit, of HMAC-SHA256 under the deposit's private key (the one of the two whose public key has an even Y) of `"deposits/wallet-nonce/v1" ‖ network ‖ 0x00 ‖ ledger_id ‖ n (u32, big-endian) ‖ pays`. `pays` is `hash <payment hash, hex>`, `withdraw <msats> <address>` or `exit <msats> <scriptPubKey, hex>`, and `n` counts from 0 to the first nonce that neither the chain nor a kept request that is still open has. The key is secret, so nobody else can tell a nonce or use it up. Vector: `wallet_nonce.json`.
+- *A secret the wallet makes up.* A transfer to a deposit has no hash until the wallet makes up its secret, and a secret made at random for each try makes each try a second payment. So the secret comes from the payment too: HMAC-SHA256 under the paying deposit's private key (the one of the two whose public key has an even Y) of `"deposits/wallet-secret/v1" ‖ network ‖ 0x00 ‖ ledger_id ‖ destination deposit_id (16 bytes) ‖ amount in msats (u64, big-endian) ‖ n (u32, big-endian)`. Its hash is the payment hash, and the rules above apply to it: the same transfer asked for again is that payment, list or no list, and once it is paid, its secret is out and nothing is locked behind it again. `n` is 0 for the first payment of this amount to this deposit; another is made when the user says so, and numbered by the user (the wallets' `--again N`), not by the wallet's list, so that it too is the same payment when it is asked for again and the list is lost. The payee learns the secret of each payment it is paid, and from those it can tell nothing of another's: that takes the deposit's private key. The secret is therefore made from nothing but that key and the payment's terms, never from anything the payee or a relay sees. Vector: `wallet_secret.json`.
+- *What has no hash.* A withdrawal or an exit for the same amount to the same address as one that is open may be the same payment or a second one, and only the user knows. The wallet refuses it, and makes another when the user says so.
+- *How long a lock holds the money.* A lock of the wallet's holds the money for at most 288 blocks (about two days) past the tip, unless the user allows more, whoever asked for the lock.
+
+**A key for each ledger.** Before ruleset v10 what a deposit signs does not name the ledger. Ledgers are public, so an operation signed for one is valid on every other ledger where the same key has a deposit, and anybody can take it there. A wallet uses a key on one ledger only, and one seed or key file on one network only. One that finds a key of its own on two ledgers says so before it signs with it.
+
+**What a payment may cost.** A courier, a bridge and a maker name their own price. The wallet signs nothing that costs, with the ledger's own fee, more than the user allowed; where the user said nothing, more than 5% of the payment or 10 sats, whichever is more. Vector: `fee_limit.json`.
+
+**Advertisements.** What a ledger can do and what it charges a wallet takes only from an advertisement signed by the operator the verified chain names. Anyone can publish one under any ledger's tag.
 
 Explorer UIs that surface "quorum status" badges SHOULD use the same derivation so the operator's self-reported `quorum_state` cannot mask an actually-expired quorum.
+
+### What a wallet warns of in a quorum
+
+Nothing in a ledger's validity says whom a `QuorumBegin` may seat, beyond the cosignatures it carries (decisions 59, 60 and 62 are open). A wallet SHOULD say, before anything that moves or shows money on the ledger, what the quorums on its verified chain give cause to think about. It refuses nothing for them, and the ledger is as it reads. For each `QuorumBegin`, in sequence order:
+
+- **One party seated twice** (`seated_twice`): two of its members share an x-only key (02x and 03x). The vault's script counts one signature in both slots, so that party holds two votes and may meet a tier alone.
+- **The custodian's own key** (`custodian_seated`): a member has the x-only key of the `QuorumBegin`'s author. The custodian votes in its own quorum.
+- **A seat nobody can show was agreed to** (`unconsented`): a member that is not of the quorum before it, by x-only key, whose latest `QuorumAddMember` since that quorum, by the same author, lacks a consent and a member-response that verify: the consent (46) under the member's x-only key over SHA256("COLLATERAL_CONSENT" ‖ the author's 33-byte key ‖ the ledger id as ASCII hex), and the member-response (288) naming the member, the author and the ledger, its signature (290) under the member's key over its tagged hash `deposits/quorum-member-response/v1`. Its node may not know it is seated, or the key may be the author's own.
+- **A winner's strangers** (`winner_strangers`): on a custodian's first `QuorumBegin` after a `DisputeAcquire`, more than half of its members are keys no earlier `QuorumBegin` of the ledger seated and no operator of it held.
+
+- **A custodian alone** (`custodian_alone`): the chain ends in a `DisputeAcquire` no `QuorumBegin` followed. The wallet says "this ledger's custodian has not formed a quorum since block N, M blocks ago: your balance is held by one key", N the acquire's block and M counted at the height it goes by.
+
+The wallet reads these off the chain it holds, its custody reading (§Reading a long ledger) or the whole, and reaches the same warnings in any order. They cost nothing to compute and need no ruling. They do not make a ledger safe: keys an author holds can carry consents that verify, and a winner's quorum of outsiders who consented is honest. What a warned depositor can do is §Withdraw (Conforming Wallet Checks, 6): only at the next rotation, which the warned quorum signs. Whether a wallet also refuses to pay into a quorum carrying the first three is a ruling not yet made; the wallets carry it as a switch that is off. Vectors: `seat_warnings.json`, `seat_consent_check.json`.
 
 ## Conforming Wallet Checks
 

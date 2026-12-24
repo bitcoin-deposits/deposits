@@ -34,6 +34,16 @@ The request is `cosign_offer` with `offer_id`, `deposit_id` (hex), `operator_id`
 request's fields and, once there is a quorum, `cosigner_pubkey`, `cosigner_ledger_hash` and
 `cosign_signature`.
 
+*When none is given.* No offer is given, cosigned or taken once the offering quorum's term is over or
+its ledger is in dispute: a cosignature by a member of an ended quorum commits nobody, and a payment to
+the offer is credited by nobody until a quorum sits. In this order: when a DisputeEnter on the ledger
+stands that no custody change has settled, *in dispute*; before any `QuorumBegin`, nothing (an offer
+nobody cosigns, as before); when a custodian has seated no quorum since its `DisputeAcquire`, *no
+quorum*; when the height is at or past the `quorum_expiry` in force, *term over*. The operator checks it
+at its tip before it makes an offer, a member before it cosigns one, and a wallet at the height it goes by
+(DEP-04) before it takes one. The wallet's custody reading leaves out a dispute that has not ended in an
+acquire, so for that one only the operator and its members refuse. Vector: `offer_term.json`.
+
 *Whose signature.* The operator's is by the key that operates the ledger, the one its chain ends with
 (DEP-02, DEP-03): no delegate (DEP-04) can make an offer. A leaked delegate key can answer wallets and
 ask members, and so withhold or repeat an offer the operator did make; it cannot make one a member
