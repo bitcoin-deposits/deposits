@@ -26,6 +26,8 @@ set of terms. Since a `deposit_id` is the hash of its descriptor,
 uncredited-payment evidence carries the descriptor and verifiers check it hashes to the bound
 `deposit_id`. Vector: `signed_offer.json`.
 
+**The terms.** `make_offer` carries `max_sats`, `min_sats` and `blocks_valid`, each a JSON integer: 1 ≤ `min_sats` < `max_sats` ≤ ⌊(2^64 − 1) / 1000⌋ (so `max_sats` in msat is a u64) and 1 ≤ `blocks_valid` ≤ 2^32 − 1. A request without one of them, or with one outside its range (a fraction, a negative number, one too large), is refused: never cut to fit, and never given a default. The lifetime the operator allows (at most 1008 blocks, §Obligation Limits "Lifetime") is judged after. Vector: `offer_terms.json`.
+
 The request is `cosign_offer` with `offer_id`, `deposit_id` (hex), `operator_id`, `funding_address`,
 `deadline_block`, `min_sats`, `max_sats` and `operator_signature` (hex); the member answers
 `signature_hex`, `cosigner_pubkey` and `member_ledger_hash_hex`. The answer to `make_offer` is the

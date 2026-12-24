@@ -52,16 +52,64 @@ The message hash varies by operation:
 - **Transfer lock**: `transfer_lock_signing_message(nonce, src, dst, amount, fee, script, timeout)`
 - **Withdrawal**: `withdrawal_signing_message(nonce, deposit_id, address, amount, fee)`
 - **Key rotation**: `SHA256(new_descriptor)`
-- **Receive authorization**: the `transfer_id` (for transfers) or zero-padded `deposit_id` (for offers/invoices)
+- **Receive authorization**: the DEP-17 operation `receive` of the zero-padded `deposit_id`, naming the ledger, the network and the one request it admits (§Receive Authorization)
 
 ## Receive Authorization
 
 When `receive_requires_sig` is true, the operator must verify a witness from the destination deposit's descriptor before:
-- Creating an on-chain funding offer
-- Creating a lightning invoice
-- Accepting an incoming transfer
+- Creating an on-chain funding offer (`make_offer`)
+- Creating a lightning invoice (`make_invoice`)
+- Accepting an incoming transfer (a `transfer_lock` whose `destination_deposit_id` is the deposit)
 
-This prevents unsolicited crediting and gives the deposit owner control over what enters the account.
+This prevents unsolicited crediting and gives the deposit owner control over what enters the account. An operator's `deposit_open` keeps the `receive_requires_sig` the request asks for (JSON `true`; absent or anything else is false).
+
+**The witness.** The request carries it as `receive_witness`, a JSON object:
+
+```
+{ "nonce": u64, "expiry": u32, "signatures": { "<33-byte compressed key, hex>": "<64-byte compact ECDSA signature, hex>", … } }
+```
+
+Each signature is over the DEP-17 `operation_sighash` of the operation
+
+```
+deposit_id = the deposit's id, zero-padded to 32 bytes
+op_type    = receive
+args       = (ledger_id, bytes)       the ledger's 32-byte id
+             (network, symbol)        mainnet, testnet, testnet4, signet or regtest
+             (kind, symbol)           invoice, offer or transfer
+             and what is asked:
+               invoice:  (amount_msats, int): amount_msats, or amount_sats × 1000
+               offer:    (max_sats, int), (min_sats, int), (blocks_valid, int) as asked,
+                         and (descriptor, bytes): the request's descriptor
+               transfer: (transfer_id, bytes)
+nonce, expiry as in the witness
+```
+
+**One witness, one request.** A witness admits the request it names on the ledger and network it names, and nothing else: not another amount, other terms, another transfer, another kind, ledger or network. What the operator chooses after the request (an invoice's payment hash, an offer's id, address and deadline) is not known to the wallet when it signs, and is not bound; instead the operator takes each witness once. It keeps the nonce of every witness it has accepted, for that ledger and deposit, until 6 blocks past the witness's `expiry`, and refuses a second request with it, whatever that request is; the nonce is kept durably (on disk, synced) before the operator acts on the request, so a restart refuses it too. A witness refused for any reason spends nothing. The wallet chooses a fresh nonce for each witness.
+
+A request sent again unchanged is the same signed event, with the same id: the operator handles an event once and the wallet fetches the same answer (the same invoice or offer), and no second one is made. If the same request reaches the operator again past its memory of the events it has handled, its witness's nonce is spent and it is refused. A second request with the same witness is refused whatever it asks.
+
+**One operator instance, one store.** The store of spent nonces belongs to the operator instance that keeps it. An implementation runs one operator process per data directory, holding a lock on it, and reads the store under a lock before each check. Instances that share no store each take a witness once: hot-spare daemons with data directories of their own, a new custodian after a `DisputeAcquire`, and an operator restored from an older backup. Across them, the bound is the witness's expiry, which a wallet keeps short (144 blocks). What the ledger keeps of each request: a transfer's witness admits one `TransferLock` for its `transfer_id`, which is on the ledger, so any instance reading it refuses that lock again; an offer and an invoice leave nothing on the ledger until they are paid (an offer's cosignatures are held by the members, DEP-10, and its credit, like an invoice's, names only the payment). So each such instance can make one offer or one invoice from one witness, on the terms the depositor signed, until the witness expires. Nothing pays it but a payer.
+
+**A store a crash left.** The store is kept so that a crash never takes a witness twice and never stops the operator. An append interrupted before it was synced leaves a last line with no newline: its request was never acted on, so that line is dropped, and cut off the store (synced) before the next append. Otherwise the next spend lands on the fragment, and the line it makes either never reads again or, after a whole entry, holds two entries of which a reader may see one. Any other line that is not exactly one entry makes the store unreadable. That is never a fresh start, which would take every witness again, and never a node that will not start: every receive is refused, saying the store does not read, until it is repaired. A spent nonce on record refuses its witness whether its entry is live or not. An entry is dropped from the store only when it is dead (its expiry + 6 below the tip) at both this spend's tip and the previous one's, so that one reading of a tip too high purges nothing. Vector: `receive_nonce_file.json`.
+
+**Expiry.** A wallet signs `expiry` = its tip + 144. The operator refuses an `expiry` below its tip + 6, and one past its tip + the active quorum's `max_op_expiry_blocks` (DEP-05; 1008 when none is recorded): it keeps a spent nonce until 6 blocks past the expiry, and keeps none for ever. The two margins of 6 (DEP-02's confirmation depth) mean a reorganisation that lowers the tip by up to 12 blocks finds every witness it could take again still spent.
+
+The operator refuses the request when the witness is missing, is not of that shape (a key that is not 33 bytes or not a point, a signature that is not 64 bytes, a field of the wrong type; fields it does not name are ignored), has `expiry` below the operator's tip + 6 or past the window, has a nonce it has spent on that ledger and deposit, or does not satisfy the deposit's descriptor, evaluated (DEP-16) on that operation with those signatures as a keyed witness and reading the deposit as it stands at the tip. Vector: `receive_witness.json` (its `cases` judge a witness; its `sequences` run one operator's spent nonces across requests and a restart).
+
+**An operator's rule.** No member sees the witness: it is not part of any ledger operation, so a member cosigns a credit to a flagged deposit without one, and no judge convicts an operator that credited without one. The flag is the depositor's instruction to its operator, and protects it only as far as that operator keeps it.
+
+**What the flag cannot stop.** It gates the requests above, not credits that need no request. These arrive whatever the flag, including after the ledger changes hands (a lottery winner or new custodian refuses new requests, but honours what its predecessor authorized):
+- an on-chain payment to the address of an offer made before (the offer was authorized when it was made);
+- the `TransferComplete` of a transfer locked before;
+- the `InvoiceCredit` of an invoice issued before;
+- a `MigrationCredit`, which is the depositor's own money arriving from another ledger, and the migration's premium it credits to the receiver's deposit.
+
+**A migration, and a confiscation's residue, open a deposit without the flag.** Two credits open the deposit they credit when it is not open on the ledger, and open it without `receive_requires_sig`:
+- a dormancy migration (DEP-20 §8.3): the `MigrationCredit` opens each migrated deposit that is new on the receiving ledger, from the manifest (`migration_manifest`, type 316), which has no place for the flag;
+- a confiscation's residue (DEP-06 §Residue): the new operator opens with an ordinary `DepositOpen`, without the flag, the deposit of a payment its predecessor left uncredited, and a migration's residue is a `MigrationCredit` as above.
+
+No operation sets the flag on a deposit that exists, so a deposit opened this way takes credits on request ever after. Both credit a deposit that is already open as it stands, flag included. **What a depositor does:** a depositor who relies on the flag opens the same descriptor, flagged, on the receiving ledger before the money arrives: before the migration's credit on the receiver, or, for a payment left uncredited, on the ledger itself while its operator still serves it. One who did not moves its money to a deposit opened with the flag; a wallet that sees its deposit opened by a `MigrationCredit` or a residue credit should tell it so. (Whether the manifest should carry the flag is open, a wire-format change.) Run in both implementations: cl-deposits `inspect/swept-migration-test.lisp` and `inspect/winner-residue-test.lisp`, deposits-rust `a_migration_keeps_the_flag_of_a_deposit_opened_first` and `a_residue_credit_keeps_the_flag_of_a_deposit_opened_first`.
 
 ## Access Control
 
