@@ -288,7 +288,10 @@ winner is **passed over**, at the first of these that applies:
 - `D_r + 2s + w`, if the ledger does not by then hold the winner's rotating `QuorumBegin` (8.5).
 
 `D_{r+1}` is the height at which round `r` ended. "By then" reads the updates' signed
-`block_height`. Being passed over needs no transaction and forfeits nothing. If neither applies, the
+`block_height`, and means below that height: an update signed at exactly `D_r + s` is late. Being
+passed over needs no transaction and forfeits nothing. It is a rule of the ledger: an update a
+passed-over winner signs at or past the height that passed it over is non-conforming, provable as
+any other (DEP-06), and no key signs it. If neither applies, the
 succession is over.
 
 **8.2 Who can be drawn.** The **pool** of round `r` is the keys of the ledger's vault as it stands
@@ -319,19 +322,24 @@ signs:
 3. the recorder is the winner of 8.3 over the candidates of 8.2.
 
 A key MUST refuse an `OperatorSeat` from anyone else, and MUST NOT sign one for round `r + 1` after
-cosigning an update of round `r`'s winner that completed its staging in time. Any two sets of `T`
-keys share a key, so at most one of the two gathers its signatures from honest keys. An
+cosigning an update of round `r`'s winner that completed its staging in time. Until its first
+rotation is recorded, a winner's `QuorumAddMember` and `QuorumRemoveMember` need the signatures of
+`T` keys of the vault, its own counted, not only a majority of the members. Any two sets of `T`
+keys share a key, so at most one of a completed staging and a next round's seat gathers its
+signatures from honest keys. An
 `OperatorSeat` by a key the draw did not pick is non-conforming, and its signers are provable.
 
 From its `OperatorSeat` the winner is the ledger's operator. By `D_r + s` it MUST have staged
 (`QuorumAddMember`) a quorum of one of §2's shapes that does not include its own key. Until its
-first rotation confirms, the ledger takes only `QuorumAddMember`, `QuorumRemoveMember`,
+first rotation is recorded, the ledger takes only `QuorumAddMember`, `QuorumRemoveMember`,
 `QuorumBegin`, `QuorumRemoval` and, once the winner is passed over (8.1), the next round's
 `OperatorSeat`.
 
 **8.5 The first rotation.** The winner still holds a key of the vault, and a quorum's operator may
 not. It MUST record, by `D_r + 2s + w`, a `QuorumBegin` that seats the staged quorum, obeys §4
-(`T + 1` signatures, and notice), and splices in collateral that meets the floor (DEP-05, DEP-20 §4).
+(`T + 1` signatures, and notice), and splices in collateral that meets the floor (DEP-05, DEP-20 §4). A vacant ledger's reserves
+are exactly what it owes (§7), so the splice SHOULD also add to reserves: with none to spare the
+ledger can take no credit.
 That rotation ends the succession. A seated winner that is passed over stops being the operator, and
 what it staged is dropped. Its key stays in the vault.
 
@@ -376,7 +384,10 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   convicted. Its evidence fields are `record_update` (`R`), `visibility_update`, `causal_path`
   (the updates from `R` to `visibility_update`, oldest first, empty when the accused signed `R`)
   and `active_update`; its `ledger_id` is the ledger of `R`. The window is the
-  `dispute_response_blocks` the accused declared on that ledger. A verifier judges it on its own
+  `dispute_response_blocks` the accused declared on that ledger. Every key of the vault that has seen
+  `R` owes its signature, asked or not. A refusal convicts as any proof does (§5): the key is
+  removed from the other vaults it sits in and from the ledgers it operates. It cannot be removed
+  from the vault it froze. A verifier judges it on its own
   chain and its own copy of that ledger, and one that holds neither cannot judge it yet.
 - **A lapsed quorum and an inactive operator are not proven.** They are §5's `vacate_reason` 3 and
   2, attested by the vault's keys. An operator is inactive when the signed `block_height` of the ledger's last
