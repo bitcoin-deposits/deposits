@@ -326,7 +326,8 @@ keys share a key, so at most one of the two gathers its signatures from honest k
 From its `OperatorSeat` the winner is the ledger's operator. By `D_r + s` it MUST have staged
 (`QuorumAddMember`) a quorum of one of §2's shapes that does not include its own key. Until its
 first rotation confirms, the ledger takes only `QuorumAddMember`, `QuorumRemoveMember`,
-`QuorumBegin` and `QuorumRemoval`.
+`QuorumBegin`, `QuorumRemoval` and, once the winner is passed over (8.1), the next round's
+`OperatorSeat`.
 
 **8.5 The first rotation.** The winner still holds a key of the vault, and a quorum's operator may
 not. It MUST record, by `D_r + 2s + w`, a `QuorumBegin` that seats the staged quorum, obeys §4
