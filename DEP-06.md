@@ -33,6 +33,17 @@ A fraud proof is a hashable evidence document:
 
 The `evidence_bytes` are canonical and vary by proof type.
 
+**The accused is a party, not 33 bytes.** `accused_pubkey` identifies a party by x (DEP-02, *Keys are compared by x*). A proof that names the accused with the other parity byte, or that carries an update as a parity copy, is a proof of the same fault against the same party: it verifies exactly as the proof as made does, and it is the same proof for every purpose except its hash. So its `proof_hash` differs, and nothing else may: whoever acts on a proof (enters a dispute, arms, reads an entry's grounds, looks for the ledgers the accused operates, refuses to dispute itself, leaves the accused out of a lottery) finds the accused by x, and whatever counts, keeps or deduplicates proofs takes all the forms of one proof as one. One fault earns one entry, one arm, one window and one place in any bounded store, whoever sends it, however often and in whichever forms; the form that arrives second neither adds to the first nor puts it out. The key two such proofs share is
+
+    same_fault = proof_hash of the proof with accused_pubkey written as 02 || x, and every update its
+                 evidence carries (also inside a proof it carries) encoded with its operator_id as 02 || x
+                 and every cosigner key as 02 || x if that leaves the cosignatures' order as it was
+                 (all of them, or else none); hex in lower case
+
+and two proofs with different `same_fault` are different proofs. A proof that the evidence carries as text on a record (`uncredited_proof`) is left as it is: the record holds that text byte for byte. A disputant records one `ObligationRecord` per fault: a proof whose `same_fault` equals that of a proof already recorded on its fork, or already kept to be recorded, adds no record, and the text first heard is the one kept. Two disputants may so have recorded one payment in two texts: what is on record beneath the arms a lottery counted is read text by text, the counted armers' records taken together and only the several arms one key signed under one commitment intersected, so both texts are on record, a winner is convicted on either, and it owes the payment once, by its outpoint. Vectors: `accused_form.json`, `recorded_texts.json`.
+
+**Hex in a proof is lower-case.** A proof is JSON, and its `proof_hash` and `same_fault` are over its text: the same bytes written with a digit in upper case would be another proof of the same fault, under another hash. So the rule is on the JSON, before anything is read from it: every string in a proof that consists of hex digits and nothing else (`accused_pubkey`, `ledger_id`, every field of its evidence, every element of an array there, and the same inside a proof it carries) has no digit in upper case, or it is no proof. Every verifier refuses it and so does every door that takes a proof (a broadcast, a `DisputeEnter`'s carried proof, an `ObligationRecord`'s `uncredited_proof`); nothing lower-cases it and goes on (review 2026-12-23: one implementation verified such proofs, with `ledger_id`, a member's key, an `original_fraud_hash` or a txid in capitals, under another `same_fault`; the other read the field by its bytes and took the proof for the lower-case one). Vector: `proof_hex_case.json`.
+
 The list above is descriptive; `proof_type_byte` is the wire discriminant:
 
 | byte | proof type | | byte | proof type |
@@ -723,7 +734,14 @@ depth d and the rest at d-1. At k = 7 that is 131 leaves, depth 8, a 289-byte co
 Once a rung of the confiscation confirms (DEP-03 §Confiscation ladder), each participant publishes a `CustodyLotteryReveal`
 event (Nostr Kind 9106) carrying their preimage, within `LOTTERY_REVEAL_CSV = 72` blocks of the
 confiscation's confirmation (the reveal deadline). The signature on the reveal binds
-`(ledger_id, preimage)` to the participant's identity. A participant MUST NOT reveal while no rung
+`(ledger_id, preimage)` to the participant's identity. The Kind 9106 event MUST be authored by the
+participant's operator key (the event's `pubkey` is the x-only form of `member_pubkey`) and tagged
+`l` (the ledger id) and `member` (vector `reveal_author.json`): a reader asks for each disputant's
+reveal by that key, so a reveal under any other key is found by nobody's name, and below a
+stranger's crowded second by nobody at all (deposits-rust signed it with its messaging key until
+2026-12-23; a reader also asks by the delegate key each disputant's own Kind 39100 advertisements
+name, for those). One's own reveal counts as published only if it is one's own: under one's key,
+its content signed by one, of one's own preimage; anyone can publish a 9106 that names another. A participant MUST NOT reveal while no rung
 has confirmed (a rung in the mempool is not a confirmation): two proposers may race confiscations
 over different cuts of the arms (any subset counted as of the confiscation's block is valid), and a
 preimage published before one confirms lets a proposer choose the cut that makes it win. It SHOULD
