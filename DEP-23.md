@@ -137,7 +137,9 @@ it, until another authorised move of the vault has reached `final_depth`.
 
 A `QuorumRemoval` is an update of the ledger whose `operator_id` (DEP-02 type 0) and
 `operator_signature` are those of the vault key that records it. The recorder MUST NOT be among the
-keys it removes. It extends the ledger's last conforming update and carries:
+keys it removes. It extends the ledger's last conforming update (DEP-06 §Acting on a proof: the
+update before a faulty one, never below the record that made the current vault or seated the
+operator; a key whose copy runs past it steps back) and carries:
 
 | Field (DEP-02) | Content |
 |---|---|
