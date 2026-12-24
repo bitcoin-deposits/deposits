@@ -373,9 +373,15 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   height of at least `v + dispute_response_blocks`. It is answered, at any time, by the accused's
   signatures on `R`'s rungs, and it lapses when any authorised move of that vault confirms. An
   answered or lapsed proof convicts nobody. A key that signs nothing anywhere is absent, not
-  convicted.
+  convicted. Its evidence fields are `record_update` (`R`), `visibility_update`, `causal_path`
+  (the updates from `R` to `visibility_update`, oldest first, empty when the accused signed `R`)
+  and `active_update`; its `ledger_id` is the ledger of `R`. The window is the
+  `dispute_response_blocks` the accused declared on that ledger. A verifier judges it on its own
+  chain and its own copy of that ledger, and one that holds neither cannot judge it yet.
 - **A lapsed quorum and an inactive operator are not proven.** They are §5's `vacate_reason` 3 and
-  2, attested by the vault's keys.
+  2, attested by the vault's keys. An operator is inactive when the signed `block_height` of the ledger's last
+  update is `inactivity_blocks` or more below the chain's height. A key attests it only when the
+  relays show its copy of the ledger whole.
 
 **Finality for a payee.** A payment is final for its payee once one more cosigned update follows it.
 Until then a quorum that signed two versions may leave it on the losing one without exposing a
