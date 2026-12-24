@@ -289,7 +289,7 @@ against a 10 s deadline. Each retry is a new request, which arrives as late as t
   for that ledger. Otherwise it answers from its replica as it stands (a refusal, if it is behind),
   and leaves a wider gap to its ordinary resync. It MUST NOT wait for its own chain tip to reach the
   request's `block_height` when that height is more than 6 blocks above it (DEP-02 §Co-signing). Vector:
-  `catchup_gate.json`. The same holds for a consent request (§Consent): anyone can name any ledger
+  `catchup_gate.json`. The same holds for a consent request (§Joining): anyone can name any ledger
   in one, so a member reads the relays for a ledger on that account at most once in 10 s, and
   otherwise answers that the request may be retried.
 

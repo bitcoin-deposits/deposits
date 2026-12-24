@@ -129,8 +129,8 @@ For `UncreditedOnchainPayment` with offer evidence (JSON variant `UncreditedOnch
                      || u64_le(min_sats) || u64_le(max_sats) || ascii_hex(operator_signature)
 
 The evidence's JSON ends with `min_sats` and `max_sats` (integers) and `operator_signature` (hex), the
-terms and the signature of the operator's offer (DEP-10). Evidence recorded before December 2026 has none of them: a field
-that is absent, or null, adds no bytes. Present, it must be what it says: an empty `operator_signature` is a bad one.
+terms and the signature of the operator's offer (DEP-10). A field
+that is absent, or null, adds no bytes, and evidence without `operator_signature` convicts nobody (§The offer). Present, it must be what it says: an empty `operator_signature` is a bad one.
 
 `deposit_id` is the deposit the offer names (DEP-10 digest), so the proof names the
 payment's owner; the evidence also carries the deposit's `descriptor` (not hashed: verifiers check it

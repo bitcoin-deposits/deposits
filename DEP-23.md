@@ -91,7 +91,10 @@ Every authorised spend of a vault is a **move** built from one **record** on the
 
 **Signatures on a record.** Each record needs signatures by `T` distinct keys of the ledger's
 current vault, members and standbys alike. They are carried as cosignatures (DEP-02 tag 22), and
-the recorder's own signature counts when its key is a vault key.
+the recorder's own signature counts when its key is a vault key. Keys are counted by verified
+signatures, each once, by x-only key (DEP-02 §Cosignatures; §Co-signing, *Keys are compared by x*):
+an update that names one x twice among its cosigners, or carries a cosignature by a key outside the
+set it is judged against, is refused (DEP-05 §Cosign Rounds, *Only the quorum's*).
 
 - A `QuorumBegin` that seats a key the current vault does not have needs `T + 1`.
 - A ledger's first `QuorumBegin` has no vault before it. `T` of the keys it seats sign it.
@@ -168,9 +171,12 @@ takes it. A `QuorumRemoval` that fails one is non-conforming, and its signers ar
 4. Reason 3: the record's `block_height` is at or above `quorum_expiry`, and no `QuorumBegin` of the
    ledger has a later expiry.
 5. Reason 4: the operator recorded a `LedgerWindDown` (DEP-20 §9), its final rotation height has
-   passed, and no receiver took the remaining deposits. The removal ends the wind-down.
-   of DEP-20 §9.
+   passed, and no receiver took the remaining deposits. The removal ends the wind-down of DEP-20 §9.
 6. The keys left, the amounts and the rungs are those §5 and §6 give.
+
+Proofs are read as DEP-06 reads any proof: the accused is found by x, two forms of one proof (one
+`same_fault`) are one proof and show a payment once, and a proof with an upper-case hex digit is no
+proof (DEP-06 §Proof Construction).
 
 Absence (reasons 2 and 3) is attested, not proven: the `T` signatures are the evidence. It pays none
 of the signers (§6), and **it never removes a key**: `removed_keys` holds only keys with a proof
@@ -307,8 +313,11 @@ there is still no candidate, the round has no winner.
     seed     = tagged_hash("deposits/succession", ledger_id ‖ block_hash(D_r))
     score(k) = tagged_hash("deposits/succession/score", seed ‖ k)
 
-with `block_hash` in header byte order and `k` the candidate's 33-byte key. The winner is the
-candidate with the lowest score, compared as 32-byte big-endian numbers. Every replica computes it
+with `block_hash` in header byte order and `k` the candidate's 33-byte key, as the record that
+created the vault writes it in `quorum_members` or `quorum_standbys` (never as a reading restored
+it, DEP-02 §Co-signing, *Keys are compared by x*). The winner is the
+candidate with the lowest score, compared as 32-byte big-endian numbers. An `OperatorSeat`'s recorder
+is compared with the winner by x. Every replica computes it
 from its own chain. Nothing is sent, so nothing can be withheld.
 
 **8.4 Taking the seat.** Once the deciding block is `d` deep, the winner records `OperatorSeat`
@@ -394,7 +403,8 @@ The proof types are DEP-06's. This section says how each reads against a vault a
 - **A lapsed quorum and an inactive operator are not proven.** They are §5's `vacate_reason` 3 and
   2, attested by the vault's keys. An operator is inactive when the signed `block_height` of the ledger's last
   update is `inactivity_blocks` or more below the chain's height. A key attests it only when the
-  relays show its copy of the ledger whole.
+  relays show its copy of the ledger whole: a read that finished, asked by the operator's name
+  (DEP-04 §A ledger's updates on its relays). A read that did not finish is no answer.
 
 **Finality for a payee.** A payment is final for its payee once one more cosigned update follows it.
 Until then a quorum that signed two versions may leave it on the losing one without exposing a
@@ -405,7 +415,9 @@ member.
 These are rules of `one-vault-v10`. An update that breaks one is non-conforming.
 
 1. Every credit fits the reserves: no update raises obligations above `reserves_amount`. A first
-   `QuorumBegin` covers what the ledger already owes.
+   `QuorumBegin` covers what the ledger already owes. DEP-05 §Obligation Limits says where the rule is
+   judged: at a credit (an outstanding `DormancyAccept`'s total held back too) and at a `QuorumBegin`;
+   a `TransferComplete` and a `MigrationCredit` are not judged by it.
 2. Collateral pays every move's fee. `reserves_amount` falls only by the exits a rotation pays.
 3. The `fee` a `TransferLock` carries (DEP-09) is the most the transfer may cost its sender.
    `TransferComplete` MAY name the fee collected, in the same `fee` field, at most that. Without it the whole
@@ -414,8 +426,9 @@ These are rules of `one-vault-v10`. An update that breaks one is non-conforming.
 4. No fee takes locked money. A `FeeCollect`'s height is no later than its update's.
 5. A `FeeChange` meets the limits its deposit negotiated. A deposit that negotiated none keeps its
    schedule.
-6. A lock's id names no open lock, and its destination is an open deposit. A deposit closes only
-   when no open lock names it. A closed deposit's unexpired nonces are kept.
+6. A lock's id names no open lock (DEP-09, *One lock for an id*), and its destination is an open
+   deposit. A deposit closes only when no open lock names it. A closed deposit's unexpired nonces
+   are kept.
 
 ### 12. Seating (advice)
 
