@@ -289,8 +289,9 @@ winner is **passed over**, at the first of these that applies:
 
 `D_{r+1}` is the height at which round `r` ended. "By then" reads the updates' signed
 `block_height`, and means below that height: an update signed at exactly `D_r + s` is late. Being
-passed over needs no transaction and forfeits nothing. It is a rule of the ledger: an update a
-passed-over winner signs at or past the height that passed it over is non-conforming, provable as
+passed over needs no transaction and forfeits nothing. It is a rule of the ledger: a `QuorumAddMember`, `QuorumRemoveMember` or
+`QuorumBegin` a passed-over winner signs at or past the height that passed it over, and an
+`OperatorSeat` signed at or past the end of its own round, is non-conforming, provable as
 any other (DEP-06), and no key signs it. If neither applies, the
 succession is over.
 
@@ -323,8 +324,9 @@ signs:
 
 A key MUST refuse an `OperatorSeat` from anyone else, and MUST NOT sign one for round `r + 1` after
 cosigning an update of round `r`'s winner that completed its staging in time. Until its first
-rotation is recorded, a winner's `QuorumAddMember` and `QuorumRemoveMember` need the signatures of
-`T` keys of the vault, its own counted, not only a majority of the members. Any two sets of `T`
+rotation is recorded, a winner's `QuorumAddMember` or `QuorumRemoveMember` that leaves a full
+quorum staged needs the signatures of `T` keys of the vault, members and standbys, its own
+counted, not only a majority of the members. Any two sets of `T`
 keys share a key, so at most one of a completed staging and a next round's seat gathers its
 signatures from honest keys. An
 `OperatorSeat` by a key the draw did not pick is non-conforming, and its signers are provable.
