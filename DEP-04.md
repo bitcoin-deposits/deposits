@@ -326,6 +326,7 @@ There is **no reading**, and the ledger is unverified, when:
 
 **What this does not prove**, and the whole chain does:
 
+- That a payment is on the chain (found 2026-12-24; to be settled before this reading is ruled on). A payment is judged by the quorum in force at the sequence it claims, and nothing links it to the chain. At a sequence before the first `QuorumBegin`, or after a `DisputeAcquire` and before the winner has seated a quorum, that takes no cosigner: the operator alone makes up a `TransferLock` there, and a wallet that takes it for the other leg of its payment gives its secret for nothing. A quorum since replaced can sign one at a sequence of its own time. And a payment this reading does not find may still have been made. So a wallet MUST NOT reveal a secret, or sign a payment again, on this reading alone.
 - That the payments are good. A `TransferLock` whose source had no funds, or whose depositor never signed, breaks a rule, and a reader of the whole chain takes it for absent. Here it counts if a majority of the quorum cosigned it. That majority can as well cosign a false balance or confiscate the vault, and what it signed is evidence against each of them (DEP-06).
 - That no custody update is missing between two that are not neighbours. The later one's cosigners vouch for it. One that nobody shows is noticed by the rules above when the ledger went on after it, and not otherwise. A renewal that keeps the same members is noticed once they sign past the term they had.
 
