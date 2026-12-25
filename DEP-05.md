@@ -244,7 +244,7 @@ traffic.)
 
 ### Cosignature Threshold
 
-Every update requires cosignatures from `floor(Q/2) + 1` distinct members, `Q` being the number of members; standbys do not cosign updates. This ensures a majority of the members has validated every update. Since each cosigner verifies chain continuity from their own tip, the operator cannot obtain a majority for two different updates at the same sequence number — at least one member of any majority will have already signed the other version and will refuse.
+Every update requires cosignatures from `floor(Q/2) + 1` distinct members, `Q` being the number of members; standbys do not cosign updates. This ensures a majority of the members has validated every update. Each cosigner verifies chain continuity from its own tip, and its copy holds one update at a sequence, so the operator cannot obtain a majority for updates that follow two different updates at one sequence: a member of both majorities would have cosigned on top of both, which convicts it (DEP-06 §What a signature covers). Two drafts at one sequence that follow the same update can each gather a majority (§Cosign Rounds), so a version's own cosignatures settle nothing between them; an update that follows one does (DEP-06 §Acting on a proof, *Two updates at one sequence*).
 
 The records of DEP-23 §4 (`QuorumBegin`, `QuorumRemoval`, `OperatorSeat`) need instead the signatures of `T` distinct keys of the ledger's vault, members and standbys alike, and `T + 1` when a `QuorumBegin` seats a key the vault does not have.
 

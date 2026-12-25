@@ -141,8 +141,10 @@ it, until another authorised move of the vault has reached `final_depth`.
 A `QuorumRemoval` is an update of the ledger whose `operator_id` (DEP-02 type 0) and
 `operator_signature` are those of the vault key that records it. The recorder MUST NOT be among the
 keys it removes. It extends the ledger's last conforming update (DEP-06 §Acting on a proof: the
-update before a faulty one, never below the record that made the current vault or seated the
-operator; a key whose copy runs past it steps back) and carries:
+update before a faulty one that a copy took; after an equivocation, the tip of the one version
+that was built on, or the update before the fault when none or two were; never below the record
+that made the current vault or seated the operator; a key whose copy runs past it steps back) and
+carries:
 
 | Field (DEP-02) | Content |
 |---|---|
@@ -408,7 +410,9 @@ The proof types are DEP-06's. This section says how each reads against a vault a
 
 **Finality for a payee.** A payment is final for its payee once one more cosigned update follows it.
 Until then a quorum that signed two versions may leave it on the losing one without exposing a
-member.
+member. Once one follows it, a second update the operator signs at its sequence does not undo it
+(DEP-06 §Acting on a proof, *Two updates at one sequence*). Only a second version that was itself
+built on does, and that takes a member that cosigned on top of both versions, which is convicted.
 
 ### 11. Ledger rules
 
@@ -457,6 +461,12 @@ group.
   elsewhere.
 - **A majority of the members can freeze a ledger or cosign false updates**, though it cannot move
   the vault. A removal and a new quorum end the first, a proof the second.
+- **The operator and a majority of the members can return a ledger to an old update.** At any time
+  they can sign and cosign a second version of an old update and an update on top of it. Two
+  versions were then built on, and the ledger continues from the update before them (DEP-06 §Acting
+  on a proof). The members that cosigned on top of both versions are convicted; one that kept to
+  the second is not. With one member, the operator can do the same only at the time, by keeping
+  honest members on a second branch the relays never show the others.
 - **Lost keys are final.** With more than `N − T` keys gone for good, nothing opens the vault. A
   change of keys needs `T + 1` present.
 - **A freeze is punished, not undone.** Keys that refuse to sign are convicted where they still
