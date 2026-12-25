@@ -376,7 +376,11 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   without its witnesses, a rung that the judge rebuilds from a `QuorumBegin` or `QuorumRemoval` on the
   spent ledger. A record that only names the transaction's id excuses nothing. The challenge and its
   answer are DEP-06 §Spend challenge, the anchor naming the update the answering record extends; a
-  spend with no anchor is unauthorised on its face. Any
+  spend with no anchor is unauthorised on its face. A proof that a challenge lapsed has no verdict
+  at a key before the end of that key's own window: the key challenges the spend on its own ledger,
+  cosigned, its cosigners publish the challenge, and until the window has passed on its own chain
+  it enters the proof nowhere and signs no removal that carries it (DEP-06 §Spend challenge, *The
+  window is the judge's own*). Any
   other spend convicts every key whose signature is in its witness. It also convicts **a signer that
   worked on two versions**: a key that signed the spend and cosigned an update whose parent is on no
   version of the ledger that authorises it.

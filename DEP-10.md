@@ -35,14 +35,14 @@ request's fields and, once there is a quorum, `cosigner_pubkey`, `cosigner_ledge
 `cosign_signature`.
 
 *When none is given.* No offer is given, cosigned or taken once the offering quorum's term is over or
-its ledger is in dispute: a cosignature by a member of an ended quorum commits nobody, and a payment to
-the offer is credited by nobody until a quorum sits. In this order: when a DisputeEnter on the ledger
-stands that no custody change has settled, *in dispute*; before any `QuorumBegin`, nothing (an offer
-nobody cosigns, as before); when a custodian has seated no quorum since its `DisputeAcquire`, *no
-quorum*; when the height is at or past the `quorum_expiry` in force, *term over*. The operator checks it
-at its tip before it makes an offer, a member before it cosigns one, and a wallet at the height it goes by
-(DEP-04) before it takes one. The wallet's custody reading leaves out a dispute that has not ended in an
-acquire, so for that one only the operator and its members refuse. Vector: `offer_term.json`.
+its ledger has no operator that may take a payment: a cosignature by a member of an ended quorum commits
+nobody, and a payment to the offer is credited by nobody until a quorum sits. In this order: before any
+`QuorumBegin`, nothing (an offer nobody cosigns, as before); when the ledger is vacant, or its seated winner
+has not recorded its first rotation (DEP-23 §7, §8.4: such a ledger takes no credit), *vacant*; when the
+height is at or past the `quorum_expiry` in force, *term over*. The operator checks it at its tip before it
+makes an offer, a member before it cosigns one, and a wallet at the height it goes by (DEP-04) before it
+takes one. A member that holds a valid proof against the operator cosigns none (DEP-23 §4). Vector:
+`offer_term.json` (its cases *in dispute* and *no quorum* are the previous design's).
 
 *Whose signature.* The operator's is by the key that operates the ledger, the one its chain ends with
 (DEP-02, DEP-03): no delegate (DEP-04) can make an offer. A leaked delegate key can answer wallets and
