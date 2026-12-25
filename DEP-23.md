@@ -32,7 +32,7 @@ Parameters fixed by the ruleset:
 ### 2. The quorum
 
 A quorum has `Q` **members** and `S` **standbys**. Both are operators with collateral on ledgers of
-their own, staged by `QuorumAddMember` with a `role` (DEP-02 type 376: 0 member, 1 standby) and
+their own, staged by `QuorumAddMember` with a `role` (DEP-02 type 420: 0 member, 1 standby) and
 promoted by `QuorumBegin`. A `QuorumBegin` MUST seat one of these shapes:
 
 | Q | S | N = Q + S | T = floor(N / 2) + 1 |
@@ -43,7 +43,7 @@ promoted by `QuorumBegin`. A `QuorumBegin` MUST seat one of these shapes:
 
 - Members cosign every update, at the majority of the members (`floor(Q / 2) + 1`), as in DEP-05.
 - Standbys follow the ledger and hold a vault key. They sign only the records and moves of §4.
-- `quorum_members` (DEP-02 type 6) lists the members and `quorum_standbys` (type 390) the standbys.
+- `quorum_members` (DEP-02 type 6) lists the members and `quorum_standbys` (type 434) the standbys.
   `quorum_member_ledger_ids` (type 276) runs parallel to the members and then the standbys.
 - The operator's key MUST NOT be among them. No two keys share an x-only key.
 - A key's cosignature carries the tip of the one ledger it declared when it joined
@@ -85,9 +85,9 @@ from the record's keys and `ledger_hash`, and refuses unless `reserves_id` is it
 Every authorised spend of a vault is a **move** built from one **record** on the vault's ledger:
 
 - a `QuorumBegin` (disc 12), recorded by the operator: a rotation (DEP-03 §QuorumBegin); or
-- a `QuorumRemoval` (disc 48), recorded by a vault key (§5).
+- a `QuorumRemoval` (disc 120), recorded by a vault key (§5).
 
-`OperatorSeat` (disc 49, §8) is a record that moves nothing.
+`OperatorSeat` (disc 121, §8) is a record that moves nothing.
 
 **Signatures on a record.** Each record needs signatures by `T` distinct keys of the ledger's
 current vault, members and standbys alike. They are carried as cosignatures (DEP-02 tag 22), and
@@ -148,12 +148,12 @@ carries:
 
 | Field (DEP-02) | Content |
 |---|---|
-| `removed_keys` (380) | the vault keys removed; may be empty |
-| `vacate_reason` (384) | present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned |
-| `vacate_height` (386) | reason 2: the `block_height` of the last cosigned update. Reason 3: `quorum_expiry`. Reason 4: the wind-down's final rotation height |
-| `removal_proofs` (382) | a JSON array of DEP-06 proofs: at least one against each removed key, and with reason 1 at least one against the operator |
-| `uncredited` (388) | with reason 1: `deposit_id(16) ‖ amount_msats(8)` for each payment a proof of type 1 or 2 in `removal_proofs` shows the operator received and never credited |
-| `quorum_members` (6), `quorum_standbys` (390), `quorum_member_ledger_ids` (276) | the keys left, after standbys fill empty member seats (below) |
+| `removed_keys` (424) | the vault keys removed; may be empty |
+| `vacate_reason` (428) | present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned |
+| `vacate_height` (430) | reason 2: the `block_height` of the last cosigned update. Reason 3: `quorum_expiry`. Reason 4: the wind-down's final rotation height |
+| `removal_proofs` (426) | a JSON array of DEP-06 proofs: at least one against each removed key, and with reason 1 at least one against the operator |
+| `uncredited` (432) | with reason 1: `deposit_id(16) ‖ amount_msats(8)` for each payment a proof of type 1 or 2 in `removal_proofs` shows the operator received and never credited |
+| `quorum_members` (6), `quorum_standbys` (434), `quorum_member_ledger_ids` (276) | the keys left, after standbys fill empty member seats (below) |
 | `reserves_id`, `reserves_amount_msats`, `collateral_amount_msats`, `ledger_hash`, `spending_txid`, `new_outpoint_txid`, `new_outpoint_vout`, `rotation_rungs` | as in `QuorumBegin`, for the vault §6 builds |
 | `splice_in_outpoint`, `splice_in_amount_msats` | optional (§6) |
 
@@ -253,7 +253,7 @@ The record credits each `credit_j` to its deposit. The stake outputs are:
   the number of such keys). The first also takes the remainder `E_i mod n`. They are paid whether or
   not the key signed.
 - **reasons 2, 3, 4:** one output of `E_i` sats to the operator: the `collateral_return` script of
-  the record that created the spent vault (DEP-02 type 377), or, without one, the operator's key.
+  the record that created the spent vault (DEP-02 type 421), or, without one, the operator's key.
 
 "To a key" means the BIP-341 key-path output of that x-only key with no script tree:
 `OP_1 <Q>`, `Q = P + tagged_hash("TapTweak", P)·G` (BIP-86).
@@ -305,7 +305,7 @@ succession is over.
 
 **8.2 Who can be drawn.** The **pool** of round `r` is the keys of the ledger's vault as it stands
 below `D_r` (moves at height `D_r` or later do not count), less every key drawn in an earlier round
-of this vacancy, less every key whose `succession_max_msats` (type 378) is below the collateral floor
+of this vacancy, less every key whose `succession_max_msats` (type 422) is below the collateral floor
 (DEP-05) for the vault's `reserves_amount`. The candidates are the pool's members. If it has none,
 they are its standbys. If it has none of either, the keys drawn earlier are allowed again, once. If
 there is still no candidate, the round has no winner.
@@ -323,9 +323,9 @@ is compared with the winner by x. Every replica computes it
 from its own chain. Nothing is sent, so nothing can be withheld.
 
 **8.4 Taking the seat.** Once the deciding block is `d` deep, the winner records `OperatorSeat`
-(disc 49): an update whose `operator_id` is the winner's key, extending the ledger's tip, carrying
-`removal_hash` (type 394, the content hash of the vacating `QuorumRemoval`), `deciding_block_height`
-(398) and `deciding_block_hash` (396). A key MUST verify, on its own chain and replica, before it
+(disc 121): an update whose `operator_id` is the winner's key, extending the ledger's tip, carrying
+`removal_hash` (type 438, the content hash of the vacating `QuorumRemoval`), `deciding_block_height`
+(442) and `deciding_block_hash` (440). A key MUST verify, on its own chain and replica, before it
 signs:
 
 1. the removal's move is confirmed, and `deciding_block_height` is `D_r` for the current round,

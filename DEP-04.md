@@ -297,7 +297,7 @@ To name a ledger's operator a wallet verifies its chain from the `LedgerOpen`. T
 
 **What it reads**, by the tags of kind 9100 (`d` the ledger, `t` the operation, `n` the sequence):
 
-1. The custody updates: `t` in 1, 12, 43, 44, 45, 46, 48, 49, 60, page by page to the end. An update by a key that no update read so far seated (in a `QuorumAddMember` or `QuorumBegin`, as a member or a standby), and that is not the ledger's opener, is dropped before its signatures are checked.
+1. The custody updates: `t` in 1, 12, 43, 44, 45, 46, 60, 120, 121, page by page to the end. An update by a key that no update read so far seated (in a `QuorumAddMember` or `QuorumBegin`, as a member or a standby), and that is not the ledger's opener, is dropped before its signatures are checked.
 2. The newest 100 updates of its opener and of each author of an `OperatorSeat`, asked for by the nostr keys that sent that author's custody updates, each key apart. An update need not be sent by its author's own key.
 3. The update a `QuorumRemoval` extends, by its sequence, where it is none of these.
 

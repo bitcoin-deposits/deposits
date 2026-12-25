@@ -50,7 +50,7 @@ A `message` is TLV. First byte is the **discriminant** (which operation), then v
 | 31 / 32 / 33 | `InvoiceLock` / `InvoiceFail` / `InvoiceFulfill` | DEP-08 |
 | 35 / 36 / 37 / 38 | `OnchainCredit` / `OnchainLock` / `OnchainFail` / `OnchainFulfill` | DEP-08 |
 | 43 / 44 / 46 | `QuorumAddMember` / `QuorumRemoveMember` / `QuorumJoin` | DEP-05 |
-| 48 / 49 | `QuorumRemoval` / `OperatorSeat` | DEP-23 |
+| 120 / 121 | `QuorumRemoval` / `OperatorSeat` | DEP-23 |
 | 54 | `DisputeEnter` | DEP-06 |
 | 60 | `LedgerClose` | DEP-02 |
 | 70 / 71 | `TransferLock` / `TransferComplete` | DEP-09 |

@@ -226,8 +226,8 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 44 | QuorumRemoveMember | Quorum |
 | 46 | QuorumJoin | Quorum |
 | 47 | QuorumChallenge | Quorum (DEP-06 §Spend challenge) |
-| 48 | QuorumRemoval | Quorum (DEP-23 §5) |
-| 49 | OperatorSeat | Quorum (DEP-23 §8) |
+| 120 | QuorumRemoval | Quorum (DEP-23 §5) |
+| 121 | OperatorSeat | Quorum (DEP-23 §8) |
 | 20 | DepositOpen | Deposits |
 | 21 | DepositClose | Deposits |
 | 23 | DepositKeyRotate | Deposits |
@@ -253,6 +253,8 @@ The `message` field contains a TLV-encoded operation. Type 0 is always a 1-byte 
 | 103 | DormancyAccept | Settlement (DEP-20) |
 | 104 | LedgerWindDown | Settlement (DEP-20) |
 | 105 | MigrationCredit | Settlement (DEP-20 §8.3) |
+
+Discriminant 48 and field type 376 are assigned on the previous design's line (`QuorumChallengeAnswer` and its `challenge_answer`) and are not reused here: DEP-23's operations are 120 and 121, and its fields 420 to 442.
 
 ### Operation TLV Fields
 
@@ -416,18 +418,18 @@ stay valid. See DEP-10 §"Operator-direct pay" for the settlement model.
 | 264 | compensation_bps | 2 | QuorumAddMember |
 | 266 | compensation_deposit_id | 16 | QuorumAddMember |
 | 268 | compensation_frequency_blocks | 4 | QuorumAddMember |
-| 376 | role | 1 | QuorumAddMember (DEP-23 §2: 0 member, 1 standby) |
-| 377 | collateral_return | variable | QuorumBegin (odd, optional; DEP-23 §6: the script an absent operator's stake is returned to) |
-| 378 | succession_max_msats | 8 | QuorumAddMember (DEP-23 §8.2: the most collateral the key will bring as successor) |
-| 380 | removed_keys | N*33 | QuorumRemoval (concatenated 33-byte pubkeys, ascending; may be empty) |
-| 382 | removal_proofs | variable | QuorumRemoval (a JSON array of DEP-06 proofs in their JSON form, UTF-8) |
-| 384 | vacate_reason | 1 | QuorumRemoval (present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned) |
-| 386 | vacate_height | 4 | QuorumRemoval (with 384, reasons 2 to 4) |
-| 388 | uncredited | variable | QuorumRemoval (with reason 1; repeated `deposit_id(16) ‖ amount_msats(8)`) |
-| 390 | quorum_standbys | N*33 | QuorumBegin, QuorumRemoval (the standbys, in the order they fill member seats; type 276 runs over type 6 and then this) |
-| 394 | removal_hash | 32 | OperatorSeat (content hash of the vacating `QuorumRemoval`) |
-| 396 | deciding_block_hash | 32 | OperatorSeat (header byte order) |
-| 398 | deciding_block_height | 4 | OperatorSeat |
+| 420 | role | 1 | QuorumAddMember (DEP-23 §2: 0 member, 1 standby) |
+| 421 | collateral_return | variable | QuorumBegin (odd, optional; DEP-23 §6: the script an absent operator's stake is returned to) |
+| 422 | succession_max_msats | 8 | QuorumAddMember (DEP-23 §8.2: the most collateral the key will bring as successor) |
+| 424 | removed_keys | N*33 | QuorumRemoval (concatenated 33-byte pubkeys, ascending; may be empty) |
+| 426 | removal_proofs | variable | QuorumRemoval (a JSON array of DEP-06 proofs in their JSON form, UTF-8) |
+| 428 | vacate_reason | 1 | QuorumRemoval (present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned) |
+| 430 | vacate_height | 4 | QuorumRemoval (with 428, reasons 2 to 4) |
+| 432 | uncredited | variable | QuorumRemoval (with reason 1; repeated `deposit_id(16) ‖ amount_msats(8)`) |
+| 434 | quorum_standbys | N*33 | QuorumBegin, QuorumRemoval (the standbys, in the order they fill member seats; type 276 runs over type 6 and then this) |
+| 438 | removal_hash | 32 | OperatorSeat (content hash of the vacating `QuorumRemoval`) |
+| 440 | deciding_block_hash | 32 | OperatorSeat (header byte order) |
+| 442 | deciding_block_height | 4 | OperatorSeat |
 
 A `QuorumRemoval` also carries types 6, 42, 58, 62, 84, 88, 90, 92, 276 and 358 with their
 `QuorumBegin` meanings, and MAY carry 282 and 284 (DEP-23 §§5 to 6). Its update's `operator_id` and
