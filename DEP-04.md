@@ -98,6 +98,7 @@ Nobody finds a proof, a challenge, an answer or a `DisputeEnter` missing, and so
 | `i` | Kind 9100 | Affected deposit IDs (for per-deposit filtering) |
 | `l` | Kind 20101, 20102 | Ledger ID (for relay-side request routing) |
 | `action` | Kind 20101 | Request action name |
+| `r` | Kind 20101 | 8 random bytes (hex): makes each new request its own event |
 | `d` | Kind 39102 | Courier pubkey (hex). Enables NIP-33 replacement per courier. |
 | `service` | Kind 39102 | Service type (e.g., `htlc_routing`) |
 | `n` | Kind 39102 | Network name |
@@ -111,6 +112,8 @@ Nobody finds a proof, a challenge, an answer or a `DisputeEnter` missing, and so
 ## Request/Response Protocol
 
 Wallets send ephemeral Kind 20101 events to operator relays. The content is JSON with an `action` field and operation-specific parameters. The operator processes the request and responds with a Kind 20102 event tagged with the request's event ID.
+
+A receiver answers one event id once, and an event's id covers its sender, its content, its tags and the second it was signed in. A sender therefore MUST make each new request a distinct event: it adds an `r` tag of 8 random bytes (hex), so that two requests alike in everything else and signed in one second are two events. A request sent again as it is (the same signed event) is one request. A receiver MUST take a request with or without the tag.
 
 ### Request Actions
 
