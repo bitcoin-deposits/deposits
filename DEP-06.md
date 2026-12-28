@@ -80,7 +80,9 @@ evidence shows each step of that reach:
 - `visibility_update`: an update of the defrauded ledger signed by the operator `original_proof`
   accuses and carrying the accused's cosignature, whose
   `member_ledger_hash` is its declared ledger at or past `link_sequence`. The accused extended the
-  defrauded ledger with the proof in hand, and its window opens at this update's signed height;
+  defrauded ledger with the proof in hand, and its window opens at this update's signed height
+  (for a lapsed vault-spend proof, at the end of the accused's own challenge window where that is
+  later: DEP-23 §10);
 - `member_active_sequence`: an update the accused signed on its declared ledger after the window
   closed.
 
@@ -112,7 +114,11 @@ A verifier requires, with D = `original_proof.ledger_id` the defrauded ledger:
    `QuorumAddMember`, `QuorumRemoveMember` or `QuorumBegin`, and its signed height is at least the
    accused's `dispute_response_blocks` above `visibility_update`'s. The window is the accused's own,
    from its latest `QuorumAddMember` on D at or before that record (DEP-11's default, 144, if
-   absent). No window value is carried.
+   absent). No window value is carried. When `original_proof` is an `UnauthorizedVaultSpend` in the
+   lapsed form, the accused could not act on it before the end of its own window for that spend
+   (§Spend challenge, *The window is the judge's own*): the count starts there where that is later
+   than `visibility_update`'s height, and a verifier that cannot tell when that window ended
+   reaches no verdict (DEP-23 §10).
 7. No `DisputeEnter` carrying the proof is recorded by the accused on `member_ledger_id` after the
    update `visibility_update` cites and at or before `member_active_sequence`. Such an update rebuts
    the proof, whoever presents it. One recorded before the accused cosigned D again is no answer: a
@@ -433,7 +439,9 @@ At `T` it reads the answers again and judges the proof afresh. There is one `T` 
 challenge or accused signer brought it up, set once and kept across a restart: neither a copy nor another
 challenge starts it again, and none shortens it. Meanwhile the verifier MUST NOT record a `DisputeEnter` that
 carries the proof, or sign a `QuorumRemoval` that carries it (DEP-23 §5); in a `DisputeEnter` or a removal of
-someone else's it is a proof the verifier cannot judge yet. Judges that heard of a spend at different blocks reach
+someone else's it is a proof the verifier cannot judge yet. Its own time to enter the proof (DEP-23 §5) is
+counted from `T`, not from the block at which the proof reached it, and its dereliction on such a proof is
+judged from there (DEP-23 §10). Judges that heard of a spend at different blocks reach
 `T` at different blocks and the same verdict; one that comes later signs the removal then. A theft's signers
 are removed one window later by the keys that had not challenged it themselves. Whoever holds the
 answer needs to do nothing new: it answers the published challenge. Vector: `answer_by.json`.

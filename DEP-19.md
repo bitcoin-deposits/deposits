@@ -136,7 +136,9 @@ heights, without a `DisputeEnter` of its own. The proof is DEP-06 `DisputeDereli
 §10 reads it: the window is judged by what the accused's own signatures reach, never by a
 height someone else wrote. When the original proof is of an uncredited migration, the window is longer by the
 accused's own `service_response_blocks` (DEP-06 §The migration, *A late credit answers*; vector
-`migration_dereliction.json`). A member that stops cosigning a defrauded ledger altogether cannot be
+`migration_dereliction.json`). When it is a proof that a spend challenge lapsed, the window opens at
+the end of the accused's own challenge window, before which it may not enter the proof (DEP-23 §10).
+A member that stops cosigning a defrauded ledger altogether cannot be
 proven derelict this way, but it is then also not extending the fraud.
 
 That the accused has not entered the proof is known only to whoever heard its `DisputeEnter`. So a node MUST

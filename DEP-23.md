@@ -212,7 +212,8 @@ rotate it out. Check 2 lets the quorum remove the key only when it has not.
 
 **Where a proof is entered.** A member or standby that holds a proof against the operator or a key
 of a ledger it serves MUST record a `DisputeEnter` (disc 54) carrying it (`fraud_proof`, type 345) on
-its own declared ledger, within `dispute_response_blocks`. It does not fork the accused ledger. Its
+its own declared ledger, within `dispute_response_blocks` (for a proof that a spend challenge
+lapsed, counted from the end of the key's own window: §10). It does not fork the accused ledger. Its
 next cosignatures then carry a tip that reaches the proof, which starts the same clock for every key
 that cosigns alongside it (§10, dereliction).
 
@@ -387,7 +388,8 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   at a key before the end of that key's own window: the key challenges the spend on its own ledger,
   cosigned, its cosigners publish the challenge, and until the window has passed on its own chain
   it enters the proof nowhere and signs no removal that carries it (DEP-06 §Spend challenge, *The
-  window is the judge's own*). Any
+  window is the judge's own*). Its time to enter the proof is counted from the end of that window
+  (below, `DisputeDereliction`). Any
   other spend convicts every key whose signature is in its witness. It also convicts **a signer that
   worked on two versions**: a key that signed the spend and cosigned an update whose parent is on no
   version of the ledger that authorises it.
@@ -402,6 +404,12 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
   own `DisputeEnter` (§5), on its declared ledger, within `dispute_response_blocks` by that ledger's
   heights. The evidence carries each step of the reach (DEP-06 §Proof Construction).
+  A proof that a spend challenge lapsed (above) is the one case in which a key that holds a proof
+  MUST NOT yet enter it: not before its own window ends. For such a proof the window to enter
+  therefore opens when that window ends (`T`, DEP-06 §Spend challenge, *The window is the judge's
+  own*), where that is later than the update above, and not when the proof reached the key. `T` is
+  the accused's own, read from its own challenge of that spend. A verifier that does not hold that
+  challenge cannot tell when the window opened, and reaches no verdict.
 - **`VaultSignatureRefusal` (12).** Against a key of a vault, for a final record `R` whose move
   has not confirmed. The evidence is `R`; an update the accused signed, as operator or cosigner,
   whose causal chain reaches `R` (DEP-19 §8), at height `v`; and an update the accused signed at a
