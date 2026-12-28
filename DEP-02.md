@@ -360,6 +360,8 @@ Discriminant 48 and field type 376 are assigned on the previous design's line (`
 
 | Type | Name | Size | Used by |
 |---|---|---|---|
+| 12 | fee | 8 | TransferLock (msats: the most the transfer may cost its sender, DEP-09 §Fee Validation) |
+| 12 | fee | 8 | TransferComplete (optional; msats: the fee collected, at most the lock's, DEP-23 §11 rule 3) |
 | 210 | nonce | 32 | TransferLock |
 | 212 | source_deposit_id | 16 | TransferLock |
 | 214 | destination_deposit_id | 16 | TransferLock |
