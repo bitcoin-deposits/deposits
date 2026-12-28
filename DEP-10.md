@@ -277,7 +277,7 @@ A bridge `TransferLock` is, on the wire, indistinguishable from any other hash-l
 
 **Mandatory for every TransferLock (bridge or not):**
 
-- **Standard TransferLock conformance.** Source has sufficient balance, `fee` matches the deposit's `TransferFeeSchedule`, witness satisfies the source descriptor, nonce/expiry valid.
+- **Standard TransferLock conformance.** Source has sufficient balance, witness satisfies the source descriptor, nonce/expiry valid. Of the `fee` a cosigner checks only that no more is collected than the lock declared; whether it meets the deposit's `TransferFeeSchedule` is the operator's to refuse (DEP-09 §Fee Validation).
 
 **When-supplied BOLT-11 checks.** The lock's submitter MAY attach the corresponding BOLT-11 string as auxiliary data in the cosignature-request envelope (DEP-04 — it is NOT a field on the ledger operation; the wire format is unchanged). When present, cosigners decode it and enforce:
 

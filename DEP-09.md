@@ -14,13 +14,13 @@ The sender requests a `TransferLock` with:
 - **source_deposit_id**: the sender's deposit
 - **destination_deposit_id**: the recipient's deposit
 - **amount**: amount to transfer (msats)
-- **fee**: operator's transfer fee (msats, must match the deposit's TransferFeeSchedule)
+- **fee**: the most the transfer may cost its sender (msats; §Fee Validation)
 - **completion_script**: miniscript condition the recipient must satisfy
 - **timeout_height**: block height after which the transfer can be failed. Must not exceed `block_height + max_transfer_timeout_blocks` (see below)
 - **transfer_id**: 32-byte identifier (derived from the signing message hash)
 - **witness**: satisfies the sender's deposit descriptor, authorizing the lock
 
-The operator verifies the sender's witness, checks sufficient balance, validates the fee, and appends the operation. The source deposit's `locked_balance` is increased by `amount + fee`, earmarking that portion of `balance` for the pending transfer. The `balance` itself is unchanged until the transfer is settled (see DEP-05 for the balance accounting model).
+The operator verifies the sender's witness, checks sufficient balance, holds the fee against its schedule (§Fee Validation), and appends the operation. The source deposit's `locked_balance` is increased by `amount + fee`, earmarking that portion of `balance` for the pending transfer. The `balance` itself is unchanged until the transfer is settled (see DEP-05 for the balance accounting model).
 
 If the destination deposit has `receive_requires_sig`, the request must also include a `receive_signature` from the destination descriptor.
 
@@ -30,6 +30,7 @@ The recipient (or anyone who can satisfy the completion_script) provides a `Tran
 
 - **transfer_id**: matches the lock
 - **script_witness**: satisfies the `completion_script` from the lock
+- **fee** (optional): the fee collected (msats), at most the lock's `fee`. Without it the whole declared fee is collected (§Fee Validation)
 
 **At the lock.** The `completion_script` must be a valid descriptor (DEP-16 §Descriptor validity, rules 1 to 6, 8 and 9): an operator does not propose, and a member refuses to cosign, a `TransferLock` whose script is not. This is a refusal, not a fraud ground.
 
@@ -37,7 +38,7 @@ The recipient (or anyone who can satisfy the completion_script) provides a `Tran
 
 A `TransferComplete` naming no pending transfer is likewise non-conforming (a second completion of the same transfer included). No depositor signs these settlements, so these rules are what stops the operator deciding them alone: every member and replica checks them.
 
-On success: `amount` is credited to the destination deposit, `fee` is credited to the operator, and the transfer is removed from pending.
+On success: `amount` is credited to the destination deposit, the fee collected is credited to the operator, the rest of the lock is released to the source, and the transfer is removed from pending.
 
 ### Phase 2b: Fail (disc 72)
 
@@ -49,7 +50,7 @@ If the timeout is reached without completion, the operator appends `TransferFail
 
 A `TransferFail` is conforming only for a pending transfer and only in an update whose `block_height` is at or past the lock's `timeout_height`: failing a transfer earlier would let the operator refund the source while the destination holds a valid completion. Members and replicas check it.
 
-On failure: the lock on the source (`amount + fee`) is released; the source recovers `amount + proportional_portion_of_fee`, and the **fixed** portion of the fee (`fixed_msats` from the source's `TransferFeeSchedule`) is charged to the source's balance and credited to the operator. The transfer is removed from pending. See DEP-07 §"Fee on Failure" for the full model.
+On failure: the lock on the source (`amount + fee`) is released; the source recovers `amount + proportional_portion_of_fee`, and the **fixed** portion of the fee (`fixed_msats` from the source's `TransferFeeSchedule`, and no more than the lock's `fee`) is charged to the source's balance and credited to the operator. The transfer is removed from pending. See DEP-07 §"Fee on Failure" for the full model.
 
 ## Completion Scripts
 
@@ -65,11 +66,15 @@ Any descriptor admitted by the operator's capability set is supported. The witne
 
 ## Fee Validation
 
-The transfer fee must exactly match the source deposit's `TransferFeeSchedule`:
+Under `one-vault-v10` (DEP-23 §11, rule 3) the `fee` a `TransferLock` carries is the most the transfer may cost its sender. A `TransferComplete` collects at most that: the `fee` it names, or the whole declared fee when it names none. What is collected leaves the sender's balance, and the rest of the lock is released. A `TransferComplete` that collects more than its lock declared is non-conforming.
 
-    expected_fee = fixed_msats + (amount_msats * rate_bps / 10000)
+That is all a replica or a cosigner checks of a transfer's fee: collected ≤ declared. Neither holds the declared fee against a schedule, and a lock whose fee is above or below the schedule is conforming.
 
-The operator rejects transfers with mismatched fees.
+Whether a fee is high enough is the operator's policy. The source deposit's `TransferFeeSchedule` gives
+
+    schedule_fee = fixed_msats + (amount_msats * rate_bps / 10000)
+
+and an operator refuses a lock whose `fee` is below it. This is a refusal, not a fraud ground.
 
 ## Transfer ID
 

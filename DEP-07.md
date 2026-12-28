@@ -55,7 +55,7 @@ Fee calculation:
 
 The same wide-integer requirement applies: `amount_msats * rate_bps` can overflow u64 for large amounts; implementations MUST widen to u128 and saturate the downcast.
 
-The sender must provide the exact expected fee in the `TransferLock` request. The operator rejects mismatches.
+The `fee` the sender puts in the `TransferLock` request is the most the transfer may cost it, and the operator refuses a lock whose fee is below this one. Replicas and cosigners check only that no more is collected than the lock declared (DEP-09 §Fee Validation).
 
 **Default schedule.** A `DepositOpen` that carries no `transfer_fees` (DEP-02 type 226) gives the deposit the schedule `fixed_msats = 2`, `rate_bps = 20`, under every ruleset. Every rule that reads the deposit's schedule reads this one, including the fixed portion a `TransferFail`, `InvoiceFail` or `OnchainFail` keeps (§Fee on Failure). It is not zero. (Signet soak, 2026-10-30: cl-deposits took an absent schedule as zero and the reference took this one, so a `TransferFail` kept 2 msat on one replica and not the other. Nothing caught it until cl operators began declaring balance commitments, which every reference member then refused as 2 msat off.) Vector: `balance_commitments.txt` (the deposit `pk(commit-d)`).
 
@@ -100,7 +100,7 @@ Every ledger carries a monotonically non-decreasing `fees_accumulated: u64` coun
 | Op | Amount added |
 |---|---|
 | `FeeCollect` | `amount` |
-| `TransferComplete` | `pending.fee` (fixed + proportional; covers intra-ledger transfers AND bridge `TransferLock` ops — bridges pay the standard `TransferFeeSchedule` like any other transfer) |
+| `TransferComplete` | the fee collected: `pending.fee`, or the lesser `fee` the `TransferComplete` names (DEP-09 §Fee Validation; covers intra-ledger transfers AND bridge `TransferLock` ops — bridges pay the standard `TransferFeeSchedule` like any other transfer) |
 | `TransferFail` | `source.transfer_fees.fixed_msats` |
 | `InvoiceFail` | `deposit.transfer_fees.fixed_msats` |
 | `OnchainFail` | `deposit.transfer_fees.fixed_msats` |
