@@ -106,15 +106,18 @@ set it is judged against, is refused (DEP-05 §Cosign Rounds, *Only the quorum's
   that operator's on that ledger. It signs the removal, and nothing of the operator's until the
   removal's move confirms.
 
-An update of any other kind is cosigned by the members (§2, DEP-05). A record that falls short is not
-a record: nobody signs its move, and it authorises nothing.
+An update of any other kind is cosigned by the members (§2, DEP-05). A record that falls short of
+these signatures is not a record: it is refused, nobody signs its move, and it authorises nothing.
+It is a draft, and drafts circulate while signatures are gathered. Nobody is accused by one,
+whatever else it breaks: neither its recorder nor a key that signed it (§10).
 
 **Notice for new keys.** Each key a `QuorumBegin` seats that the current vault does not have MUST
 have been staged by a `QuorumAddMember` whose `block_height` is at least `key_notice_blocks` below
 the `QuorumBegin`'s `exit_cutoff_height` (or, with none recorded, below its `block_height` less
 `exit_cutoff_margin_blocks`). A key the vault already has needs none. Every exit requested by the cutoff is paid by that rotation
 (DEP-20 §3), so a depositor that does not accept the new keys leaves under the old ones. A ledger's
-first `QuorumBegin` is exempt.
+first `QuorumBegin` is exempt. A `QuorumBegin` that carries the signatures above and seats a key
+short of its notice is non-conforming, and its signers are provable (§10).
 
 **The move.** A rotation's transaction, fee ladder, reference feerate, ordering and anchor are
 DEP-03's:
@@ -160,7 +163,9 @@ carries:
 It seats no key, and it does not change `quorum_expiry`, the ruleset or the reference feerate.
 
 **Checks.** A key MUST verify all of these before it signs the record, and a replica before it
-takes it. A `QuorumRemoval` that fails one is non-conforming, and its signers are provable as such.
+takes it. A `QuorumRemoval` that carries its signatures (§4) and fails one is non-conforming, and
+its signers are provable as such. One short of its signatures is a draft: it is refused, and nobody
+is accused (§4).
 
 1. Every proof verifies, and its accused is the key or operator it is brought against.
 2. With no `vacate_reason`: the ledger is vacant, or the operator has had its chance. That is, an
@@ -340,7 +345,9 @@ quorum staged needs the signatures of `T` keys of the vault, members and standby
 counted, not only a majority of the members. Any two sets of `T`
 keys share a key, so at most one of a completed staging and a next round's seat gathers its
 signatures from honest keys. An
-`OperatorSeat` by a key the draw did not pick is non-conforming, and its signers are provable.
+`OperatorSeat` by a key the draw did not pick that carries its signatures (§4) is non-conforming,
+and its signers are provable. One short of its signatures is a draft: it is refused, and nobody is
+accused (§4).
 
 From its `OperatorSeat` the winner is the ledger's operator. By `D_r + s` it MUST have staged
 (`QuorumAddMember`) a quorum of one of §2's shapes that does not include its own key. Until its
@@ -385,8 +392,11 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   worked on two versions**: a key that signed the spend and cosigned an update whose parent is on no
   version of the ledger that authorises it.
 - **`NonConformingUpdate` (5), `NonConformingCosignature` (9).** A `QuorumRemoval` that fails §5's
-  checks, an `OperatorSeat` that fails 8.4's, and a `QuorumBegin` short of §4's signatures or notice
-  are non-conforming.
+  checks, an `OperatorSeat` that fails 8.4's, and a `QuorumBegin` short of §4's notice are
+  non-conforming, each when it carries the signatures §4 asks, and its signers are provable. A
+  record short of those signatures is not an update. It is refused, and it is ground for neither
+  proof, against its recorder or against a key that signed it, whatever else it breaks: it is a
+  draft, and drafts circulate while signatures are gathered (§4).
 - **`DisputeDereliction` (4).** The window opens at the first update of the defrauded ledger that
   the accused cosigns with a `member_ledger_hash` that reaches the proof. It is judged by what the
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
