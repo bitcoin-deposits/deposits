@@ -139,7 +139,9 @@ for a `QuorumBegin` that already names it:
    check, a cosigner MUST verify that the rungs are, byte for byte, the ladder it builds; that their
    txids are `rotation_rungs` in order, rung 0's also `new_outpoint_txid`; that they spend the
    replica's current vault; and that rung 0 pays output 0 `(reserves_amount + collateral_amount) /
-   1000` sats to `reserves_id`. A ledger's first `QuorumBegin`, which has no vault before it, keeps the on-chain check.
+   1000` sats to `reserves_id`. With a splice-in at the operator's own key the request also carries
+   the operator's witness for input 1 of every rung as `splice_witnesses`, which the cosigner MUST
+   verify before it signs (DEP-20 §4). A ledger's first `QuorumBegin`, which has no vault before it, keeps the on-chain check.
 3. Once the `QuorumBegin` is final (operator-signed, cosigned to its requirement, published), the
    operator gathers signatures on every rung from the keys of the spent vault (DEP-23 §4):
    a `rotation_sign` request carrying `quorum_begin` (the final update, base64), `unsigned_rungs`

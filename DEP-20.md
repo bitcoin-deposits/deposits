@@ -182,8 +182,25 @@ BIP-341 sighash commits to every prevout, a member asked to sign the rotation (`
 which then carries `splice_in_outpoint`) looks the outpoint up itself: it MUST be confirmed to the
 policy depth of DEP-03 §QuorumBegin (6 confirmations on mainnet, 3 on testnet and signet, 1 on
 regtest) and unspent, and its value and scriptPubKey enter the sighash.
-The operator signs input 1; a cosigner of the `QuorumBegin` MUST verify both inputs' witnesses
-(a recorded rotation must be broadcastable).
+
+**Witness.** A recorded rotation must be broadcastable, so the operator signs input 1 of every rung
+before any member signs the record. Its witnesses ride in the request that asks for the record's
+cosignatures (`cosign_update`, DEP-04) as `splice_witnesses`, in the shape of DEP-23 §6: an array
+with one entry for every rung, in the order of `rotation_rungs`, each entry input 1's witness as an
+array of hex stack items. A cosigner of the `QuorumBegin` MUST verify that the outpoint's script, as
+its own chain shows it, pays the operator's own key (the key-path output of its x-only key, or a
+P2WPKH output of the key in either of its compressed forms), and that every rung it rebuilds has a
+witness that spends the outpoint with the value and script its own chain shows; the signature
+commits to the whole transaction (SIGHASH_DEFAULT or SIGHASH_ALL). It refuses otherwise. Input 0
+has no witness to verify at that point: the vault's keys sign the rungs only once the record is
+final (DEP-03 *Rotation ordering*). The operator assembles the rotation with the same witnesses.
+They are not part of the update: they change no encoding and no hash, and a replica does not see
+them.
+
+A splice-in whose scriptPubKey is that of the vault the rotation spends (a migration output, §8.3)
+is the one exception, and that script alone tells it apart: the vault's keys sign input 1 with the
+rungs (`splice_signatures`, DEP-03), the request carries no witness for it, and a cosigner asks for
+none.
 
 **Amounts.** With c₀ the collateral the rotation would carry without the splice (§3 *Amounts*, with
 F the fee of the transaction actually built, splice input included), the new
