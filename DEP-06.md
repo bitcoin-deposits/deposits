@@ -16,6 +16,8 @@ This document specifies fraud proof construction, embedding, broadcast, and veri
 
 5. **Non-conforming update**: the operator signed a ledger update that violates protocol rules (e.g., spending more than balance, invalid fee collection), including the header rules of DEP-02 §Block height and hash: a `block_height` below its predecessor's, or no `block_hash` (a hash not on the verifier's chain is never a fault). Every rule counts, those judged from the state before the update included (a fee against the deposit's schedule and last assessment, a completion's witness and a failure's balance against the lock it resolves, an upgrade against the ruleset and the members' declarations), and whoever searches a ledger for such an update (to find the ledger's last conforming update, §Acting on a proof) judges each one exactly as a verifier of a proof of it does. Vector: `fault_search.json`.
 
+   On a one-vault ledger (DEP-23) a `QuorumRemoval` and an `OperatorSeat` are recorded by a key of the vault, not by the operator. One that carries its signatures and breaks a rule is a non-conforming update of its recorder: the proof is brought against the key that recorded it, and it convicts that key and every key that signed the record (§Proof Construction, *For `NonConformingUpdate`*; DEP-23 §10).
+
    An operator-signed update that extends nothing in the ledger's history (its `previous_hash` links to no update) is not itself fraud, even though v2 signatures make it attributable: it is provable only as `Equivocation` (it conflicts with another update at its sequence) or as a non-conforming update (if it is cosigned).
 
    An update whose operator signature does not verify is no one's: it is never one side of an `Equivocation`, and it is not grounds for anything. A member that receives one conflicting with an update it holds at that sequence MUST NOT act on it or publish an `Equivocation` built from it; it checks both operator signatures before it acts on a conflict it detects from its own replica, as a verifier of the proof would (§Verification). Vector: `equivocation_detect.json`.
@@ -177,6 +179,21 @@ where the event stays within what relays take, and otherwise see that the source
 the ledger's members read (anyone may publish an update). Any node holding the source ledger may produce it; a
 receiver whose next rotating `QuorumBegin` omits the splice is instead caught by
 `NonConformingUpdate`.
+
+For `NonConformingUpdate`, `accused_pubkey` is the key whose `operator_signature` is on the fault update, `ledger_id` is that update's ledger, and
+
+    evidence_bytes = u64_le(fault_sequence) || ascii_hex(fault_update)
+
+The accused is the ledger's operator at that sequence, by the chain the fault update extends. On a one-vault ledger it may instead be the key of the vault that recorded a `QuorumRemoval` or an `OperatorSeat` (DEP-23 §5, §8.4). Such a record is judged on the chain its `previous_hash` fixes, in this order:
+
+1. A record short of the signatures DEP-23 §4 asks of it is a draft. The proof is rejected, and nobody is accused.
+2. A record that follows an update of the ledger at other than the previous sequence, or that breaks the header rules of DEP-02, is proven.
+3. A record that breaks a rule read from the ledger before it and from its own bytes is proven. Those rules are: who may record it; the keys it removes and the keys it leaves; its `vacate_reason`, and its `vacate_height` and `block_height` against the ledger's heights; which proofs `removal_proofs` must hold and whom they convict, as far as the proofs themselves say it; `uncredited`; the splice-in fields and the amounts; a removal of a seated winner (DEP-23 §5); a seat on a ledger that has its operator, by a key that is not of the vault, or signed at or past the end of its round (DEP-23 §8.1).
+4. A `QuorumRemoval` that passes 3 is proven by a proof it carries in two cases only. It carries a `NonConformingUpdate` or an `Equivocation` on its own ledger whose updates each follow an update of the chain the record extends, and that proof does not verify on that chain. Or it carries a lapsed vault-spend proof (below) and its `block_height` is below the signed `block_height` of that proof's challenge plus `w` (DEP-23 §5 check 1). A verifier that cannot tell `w` (it does not hold the spent ledger from its `LedgerOpen` to the record the proof names) reaches no verdict, and so does one for which a carried proof rests on a rule it cannot evaluate.
+
+Nothing else convicts the signers of a record. Whether any other proof it carries verifies, what a chain held, what relays held or answered, whether the operator had had its chance (DEP-23 §5 check 2), whether a move confirmed, and whether the deciding block drew the recorder of a seat (DEP-23 §8.4) all rest on what a verifier may not hold. This proof judges none of them, and a record that is at fault only there is not proven by it. A record that a verifier refuses because it cannot read it (a `removal_proofs` it does not parse as proofs, a reason it does not implement) convicts nobody either. A removal signed on a lapsed proof after the window ended is conforming whatever is published later (§Spend challenge, *An answer that comes late*).
+
+A proven proof convicts the recorder and every key whose cosignature on the record verifies, each found by x. A `NonConformingCosignature` against one of those keys, presented on a ledger that key operates, is judged by the same rules. The keys that signed a non-conforming record are `T` of the vault's keys, so no removal on that vault can gather `T` signatures without them: they are removed from the other vaults they sit in and from the ledgers they operate (DEP-23 §5).
 
 For `UnauthorizedVaultSpend`, `accused_pubkey` is one witness signer, `ledger_id` is a ledger that signer operates (the one the proof is presented on), and
 

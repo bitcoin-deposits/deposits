@@ -164,10 +164,15 @@ It seats no key, and it does not change `quorum_expiry`, the ruleset or the refe
 
 **Checks.** A key MUST verify all of these before it signs the record, and a replica before it
 takes it. A `QuorumRemoval` that carries its signatures (§4) and fails one is non-conforming, and
-its signers are provable as such. One short of its signatures is a draft: it is refused, and nobody
-is accused (§4).
+its signers are provable as such: its recorder, and every key that signed it, by a
+`NonConformingUpdate` brought against the recorder (§10). One short of its signatures is a draft:
+it is refused, and nobody is accused (§4).
 
-1. Every proof verifies, and its accused is the key or operator it is brought against.
+1. Every proof verifies, and it convicts the key or operator it is brought against: its accused,
+   or a key its evidence convicts (DEP-06). A removal that carries a proof that a spend challenge
+   lapsed has a `block_height` at or past the end of the window that proof states: the signed
+   `block_height` of the proof's challenge plus `w`, the spent ledger's window (DEP-06 §Proof
+   Construction). A removal whose `block_height` is below it fails this check.
 2. With no `vacate_reason`: the ledger is vacant, or the operator has had its chance. That is, an
    update of the ledger carries a cosignature whose `member_ledger_hash` reaches a `DisputeEnter`
    carrying the proof (DEP-19 §8), the record's `block_height` is at least `dispute_response_blocks`
@@ -205,13 +210,26 @@ is §3 over the keys left. The operator SHOULD rotate to a full shape (§2) prom
 | Case | Operator | Its stake (§6) |
 |---|---|---|
 | no `vacate_reason` | stays | untouched |
-| reason 1 | removed; the ledger is **vacant** | uncredited payments first, then split among the keys not convicted |
+| reason 1 | removed; the ledger is **vacant** | uncredited payments first, then split among the keys not convicted. A seated winner has none (below) |
 | reasons 2, 3, 4 | removed; the ledger is vacant | returned to the operator |
 
 A vacant ledger takes no operation but `QuorumRemoval` and `OperatorSeat`.
 
 **A convicted key is removed wherever it sits.** A proof against a key is ground for removing it as
 operator of its own ledgers (reason 1) and as member or standby of any vault.
+
+**A seated winner convicted before it is passed over.** From its `OperatorSeat` a winner is the
+ledger's operator (8.4), and until its first rotation it still holds a key of the vault. A proof
+against it while it is seated and not yet passed over (8.1) is ground for an ordinary removal for
+fraud: `vacate_reason` is 1, and `removed_keys` MUST hold the winner's key. A removal that removes
+that key with no `vacate_reason`, or one with reason 1 that leaves it in the vault, is
+non-conforming. Check 2 does not apply to it, and the proof against the key is the proof against
+the operator. The winner has brought no collateral yet (8.5), so there is no stake to split: the
+amounts are those of a ledger that is already vacant (§6), and `uncredited` MUST be empty. Once the
+removal's move confirms the ledger is vacant again, and succession starts again from that
+confirmation, as after any removal that vacates a ledger (§8, with `h` that confirmation's
+height). A winner that has been passed over is the operator no longer: its key leaves as any key
+does, with no `vacate_reason`, and a removal for fraud then finds no operator to remove.
 
 **The operator normally acts first.** An operator that holds a proof against one of its keys SHOULD
 rotate it out. Check 2 lets the quorum remove the key only when it has not.
@@ -393,7 +411,8 @@ not. It MUST record, by `D_r + 2s + w`, a `QuorumBegin` that seats the staged qu
 are exactly what it owes (§7), so the splice SHOULD also add to reserves: with none to spare the
 ledger can take no credit.
 That rotation ends the succession. A seated winner that is passed over stops being the operator, and
-what it staged is dropped. Its key stays in the vault.
+what it staged is dropped. Its key stays in the vault. A seated winner convicted before it is passed
+over is removed for fraud with its key, and succession starts again (§5).
 
 **8.6 Why the order is this one.** The successor MUST NOT be knowable before the removal is final: a
 member that knew it was next would gain by taking the operator offline. So the removal comes first,
@@ -432,6 +451,27 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   record short of those signatures is not an update. It is refused, and it is ground for neither
   proof, against its recorder or against a key that signed it, whatever else it breaks: it is a
   draft, and drafts circulate while signatures are gathered (§4).
+  A `QuorumRemoval` and an `OperatorSeat` are recorded by a key of the vault, so the
+  `NonConformingUpdate` is brought against that recorder, not against the ledger's operator: its
+  `accused_pubkey` is the recorder's key, its `ledger_id` the ledger, its fault update the record.
+  Proven, it convicts the recorder and every key whose cosignature on the record verifies. A
+  `NonConformingCosignature` against one of those keys is judged by the same rules.
+  Only what a verifier judges from the chain the record extends and the record's own bytes
+  convicts (DEP-06 §Proof Construction, *For `NonConformingUpdate`*): the record's sequence and
+  header; the rules of §5 and §8 that read the ledger alone (who records, the keys removed and
+  left, the reason and its heights, which proofs a removal must carry and whom they convict, the
+  amounts, a seat on a ledger that has its operator, a seat signed after its round ended, a seated
+  winner removed otherwise than §5 says); a `NonConformingUpdate` or an `Equivocation` the removal
+  carries, on its own ledger and following the chain it extends, that does not verify on that
+  chain; and a `block_height` below the end of the window a lapsed proof it carries states (§5
+  check 1), for a verifier that can tell the spent ledger's window. A check that needs anything
+  else has no verdict under this proof, and convicts nobody: whether any other proof the removal
+  carries verifies, what a chain or a relay held, whether an answer existed, whether the operator
+  had had its chance (§5 check 2), whether a move confirmed, and whether the deciding block drew
+  the seat's recorder (8.4). A removal signed on a lapsed proof after the window ended is
+  conforming whatever is published later (§5). The keys that signed a non-conforming record are `T`
+  of the vault's keys, so no removal on that vault can gather `T` signatures without them: they
+  are removed from the other vaults they sit in and from the ledgers they operate (§5).
 - **`DisputeDereliction` (4).** The window opens at the first update of the defrauded ledger that
   the accused cosigns with a `member_ledger_hash` that reaches the proof. It is judged by what the
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
