@@ -34,7 +34,7 @@ Nobody finds a proof, a challenge, an answer or a `DisputeEnter` missing, and so
 
 | Kind | Deadline | Until when it is sent again |
 |---|---|---|
-| 9100 `DisputeEnter` | yes | until confirmed: however late, it rebuts a `DisputeDereliction` |
+| 9100 `DisputeEnter` | yes | until confirmed: recorded within its window (DEP-23 §10), it rebuts a `DisputeDereliction` however late it is shown |
 | 9101 Fraud Proof | no | until confirmed |
 | 9107 Rotation Transaction | no | until the transaction is in a block, or another move of that vault is (DEP-23 §4) |
 | 9111 Spend Challenge | yes | until the spend is settled |
