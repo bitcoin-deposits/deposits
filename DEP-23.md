@@ -280,8 +280,33 @@ A rung's extra fee comes off the stake outputs, as `E_i` says.
     330 sats):               output 0 = V + X − fee_0                  one rung
                              reserves_amount = 1000 × output 0, collateral_amount = 0
 
-A removal that cannot meet a MUST above needs a splice-in: any key may supply one, and it SHOULD
-cover the shortfall only. A splice-in is otherwise verified as in DEP-20 §4.
+**Splice-in.** A removal that cannot meet a MUST above needs a splice-in, and its recorder supplies
+it. `splice_in_outpoint` is an output that pays the recorder's own key and that nothing else can
+spend: the key-path output of its x-only key ("to a key", above), or a P2WPKH output of that key in
+either of its compressed forms. The recorder signs input 1. Another key that wants to fund a removal
+pays the recorder first. The outpoint is looked up as in DEP-20 §4: confirmed to the policy depth,
+unspent, and holding `splice_in_amount_msats / 1000` sats.
+
+The recorder signs input 1 of every rung before any key signs the record. Its witnesses ride in the
+request that asks the vault's keys to cosign the record (`cosign_update`, DEP-04) as
+`splice_witnesses`: an array with one entry for every rung, in the order of `rotation_rungs`, each
+entry input 1's witness as an array of hex stack items. A witness is one BIP-340 signature for a
+key-path output, or an ECDSA signature and the key for P2WPKH, and the signature commits to the
+whole transaction (SIGHASH_DEFAULT or SIGHASH_ALL). Before it signs the record a key MUST verify
+that the outpoint's script, as its own chain shows it, pays the recorder's own key, and that every
+rung it rebuilds from the record has a witness that spends the outpoint with the value and script
+its own chain shows. It refuses otherwise: a key that signs the record is bound to it (§4), and
+without the recorder's signatures the move it names cannot confirm. The recorder assembles the
+move with the same witnesses.
+
+The witnesses are not part of the update. They change no encoding and no hash, a replica does not
+see them, and a record whose request lacked them is no proof against anyone.
+
+A splice-in is spent whole: the move has no change output. It SHOULD cover the shortfall only. What
+it holds beyond the shortfall stays where the formulas above put it: in collateral when the operator
+stays, in reserves on a vacant ledger, and in the stake when the operator is removed (split among
+the keys for reason 1, returned to the operator for reasons 2, 3 and 4). A key does not cap a
+splice-in, and does not refuse one on a removal that needs none.
 
 Reserves fall in no case. A depositor is paid from the stake only for a payment proven uncredited.
 
@@ -510,8 +535,8 @@ group.
 - **Operators can be taken offline one after another** until a chosen member is drawn. The protocol
   does not close this. An operator needs no direct connection to anyone, and wallets that place
   deposits by a ledger's history leave a captured one.
-- **A vacant ledger with no stake cannot pay a fee.** A removal there needs a splice-in from a key
-  willing to fund it.
+- **A vacant ledger with no stake cannot pay a fee.** A removal there needs a splice-in from its
+  recorder (§6).
 - **A mass exit** during a key notice may not fit one transaction.
 
 ## Related DEPs
