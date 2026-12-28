@@ -117,8 +117,10 @@ A verifier requires, with D = `original_proof.ledger_id` the defrauded ledger:
    absent). No window value is carried. When `original_proof` is an `UnauthorizedVaultSpend` in the
    lapsed form, the accused could not act on it before the end of its own window for that spend
    (§Spend challenge, *The window is the judge's own*): the count starts there where that is later
-   than `visibility_update`'s height, and a verifier that cannot tell when that window ended
-   reaches no verdict (DEP-23 §10).
+   than `visibility_update`'s height. That window runs from the `QuorumChallenge` of the spend the
+   accused recorded on `member_ledger_id`; where it recorded none, the count starts at
+   `visibility_update`'s height as for any other proof. A verifier that cannot tell the spent
+   ledger's window reaches no verdict (DEP-23 §10).
 7. No `DisputeEnter` carrying the proof is recorded by the accused on `member_ledger_id` after the
    update `visibility_update` cites and at or before `member_active_sequence`. Such an update rebuts
    the proof, whoever presents it. One recorded before the accused cosigned D again is no answer: a

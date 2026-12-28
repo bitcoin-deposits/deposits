@@ -416,8 +416,10 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   MUST NOT yet enter it: not before its own window ends. For such a proof the window to enter
   therefore opens when that window ends (`T`, DEP-06 §Spend challenge, *The window is the judge's
   own*), where that is later than the update above, and not when the proof reached the key. `T` is
-  the accused's own, read from its own challenge of that spend. A verifier that does not hold that
-  challenge cannot tell when the window opened, and reaches no verdict.
+  the accused's own: the `block_height` of the `QuorumChallenge` of that spend it recorded on its
+  declared ledger, plus the spent ledger's window `w`. A key that recorded none there is counted
+  from the update above, as for any other proof: it was to challenge as soon as the proof reached
+  it, and silence buys it no time. A verifier that cannot tell `w` reaches no verdict.
 - **`VaultSignatureRefusal` (12).** Against a key of a vault, for a final record `R` whose move
   has not confirmed. The evidence is `R`; an update the accused signed, as operator or cosigner,
   whose causal chain reaches `R` (DEP-19 §8), at height `v`; and an update the accused signed at a
