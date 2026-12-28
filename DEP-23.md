@@ -185,6 +185,12 @@ Proofs are read as DEP-06 reads any proof: the accused is found by x, two forms 
 `same_fault`) are one proof and show a payment once, and a proof with an upper-case hex digit is no
 proof (DEP-06 §Proof Construction).
 
+A proof that a spend challenge lapsed passes check 1 for a key whose own window has ended (§10) and
+that knows no answer when it signs. A removal so signed is conforming whatever is published
+afterwards: an answer that appears later does not make its signers provable, the removal stands,
+and a replica takes it though it knows the answer by then. A key that knows an answer before it
+signs does not sign (DEP-06 §Spend challenge, *An answer that comes late*).
+
 Absence (reasons 2 and 3) is attested, not proven: the `T` signatures are the evidence. It pays none
 of the signers (§6), and **it never removes a key**: `removed_keys` holds only keys with a proof
 against them. A key that is merely unreachable stays in the vault.
@@ -389,7 +395,9 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   cosigned, its cosigners publish the challenge, and until the window has passed on its own chain
   it enters the proof nowhere and signs no removal that carries it (DEP-06 §Spend challenge, *The
   window is the judge's own*). Its time to enter the proof is counted from the end of that window
-  (below, `DisputeDereliction`). Any
+  (below, `DisputeDereliction`). An answer stops every key that has not yet signed, at any time;
+  one that appears after keys signed a removal past their windows convicts none of them and leaves
+  the removal standing (§5; DEP-06 §Spend challenge, *An answer that comes late*). Any
   other spend convicts every key whose signature is in its witness. It also convicts **a signer that
   worked on two versions**: a key that signed the spend and cosigned an update whose parent is on no
   version of the ledger that authorises it.

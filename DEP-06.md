@@ -193,11 +193,13 @@ where `spend_block_hash` is the 32 raw bytes of the confirming block. The proof 
   least `start + w`, where `start` is the larger of the challenge's signed `block_height` and the
   spend's confirming height, and `w` is the spent ledger's `service_response_blocks` (the largest
   a seated member of the governing quorum declared, 72 if none). A verifier that knows an
-  answer to the challenge (§Spend challenge), found anywhere and at any time, rejects the proof.
+  answer to the challenge (§Spend challenge), found anywhere and at any time, rejects the proof:
+  it enters it nowhere and signs no removal that carries it.
   A verifier that finds none accepts it only if it could read every place answers go
   (§Spend challenge, "A lapse is judged where answers are read"); otherwise it reaches no verdict.
-  An answer is positive evidence, so whoever holds one can always rebut; the window only bounds how
-  long silence is tolerated.
+  An answer is positive evidence, so whoever holds one can always rebut a proof that has not been
+  acted on. The window bounds how long silence is tolerated, and what was signed in that silence
+  after it is not undone (§Spend challenge, *An answer that comes late*).
 
 A verifier that does not hold the spent ledger from its `LedgerOpen` to the record the proof names reaches no verdict (§Judging a proof), wherever it judges the proof: as a received one, or as one a `DisputeEnter` or a `QuorumRemoval` carries.
 
@@ -446,6 +448,16 @@ judged from there (DEP-23 §10). Judges that heard of a spend at different block
 are removed one window later by the keys that had not challenged it themselves. Whoever holds the
 answer needs to do nothing new: it answers the published challenge. Vector: `answer_by.json`.
 
+**An answer that comes late.** The window is the time an answer has. A key that reaches the end of its own
+window, has read where answers go and knows none, acts on the proof, and what it signs then is rightly signed.
+A `QuorumRemoval` that keys signed on a lapsed proof after the window had ended is conforming whatever is
+published afterwards: an answer that appears later does not make its signers provable, and the removal stands
+(DEP-23 §5). What a late answer still does is stop what has not been signed. A key that comes to know it rejects
+the proof from then on: it enters it nowhere and signs no removal that carries it, so a removal still short of
+its signatures stays a draft (DEP-23 §4). What it cannot do is reach back to a signature given before it was
+known. Whoever signed an authorised spend holds its answer from the day it signed, and its remedy is to answer
+in time; there is no other. An answer is an event on the relays, and no ledger records one.
+
 **A cosigner publishes the challenge it signs (decision 48).** A member that cosigns a `QuorumChallenge` MUST
 publish it as a Spend Challenge event (Kind 9111) tagged with the spent ledger when it signs, with the
 cosign_data it signed as the event's `update` (DEP-04). Its operator could keep the final update off the relays,
@@ -625,8 +637,9 @@ A wallet MUST NOT accept an update that extends a removal before the removal's m
   (`VaultSignatureRefusal`), but no proof moves a vault without `T` signatures (DEP-23 §Limits).
 - **Answers need a relay.** A challenge lapses only if no answer reaches the judge in `w` blocks. A
   relay that censors answers for that long, while every honest holder of the answer is cut off from
-  every relay the judge reads, convicts honest signers; a later answer still rebuts the proof for
-  every verifier that sees it.
+  every relay the judge reads, convicts honest signers. A later answer still rebuts the proof for
+  every verifier that has not yet acted on it, and undoes no removal signed before it was seen
+  (§Spend challenge, *An answer that comes late*).
 
 ## Related DEPs
 

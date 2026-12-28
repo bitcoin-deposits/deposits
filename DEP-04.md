@@ -38,7 +38,7 @@ Nobody finds a proof, a challenge, an answer or a `DisputeEnter` missing, and so
 | 9101 Fraud Proof | no | until confirmed |
 | 9107 Rotation Transaction | no | until the transaction is in a block, or another move of that vault is (DEP-23 §4) |
 | 9111 Spend Challenge | yes | until the spend is settled |
-| 9112 Challenge Answer | yes | until confirmed: however late, it excuses |
+| 9112 Challenge Answer | yes | until confirmed: however late, it stops every key that has not yet signed; it undoes no removal signed after the window (DEP-06 §Spend challenge, *An answer that comes late*) |
 
 ## Event Kinds
 
