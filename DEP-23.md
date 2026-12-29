@@ -252,6 +252,13 @@ With `V` the spent vault's value and `X` the splice-in's, in sats; `O` the ledge
 the record, in msats; and `fee_i` DEP-03's rung fee at the feerate governing the spent vault, over
 this transaction's `rotation_vsize`:
 
+`V` is what the vault holds on chain: output 0 of the rung that made it. When that was not rung 0
+it is `(reserves_amount + collateral_amount) / 1000 − Δ` sats, `Δ` that rung's extra fee and the
+amounts those of the ledger at the record (DEP-03 §Fee ladder). `reserves_amount` below is the
+ledger's, unchanged by the rung; the collateral that rung took is gone from the vault, so it is
+missing from `V` and from everything computed from `V`: the new `collateral_amount` when the
+operator stays, the stake when it is removed. Nothing here reads the ledger's `collateral_amount`.
+
 **The operator stays.**
 
     output 0 (rung i) = V + X − fee_i
@@ -327,6 +334,28 @@ the keys for reason 1, returned to the operator for reasons 2, 3 and 4). A key d
 splice-in, and does not refuse one on a removal that needs none.
 
 Reserves fall in no case. A depositor is paid from the stake only for a payment proven uncredited.
+
+**Which rung made the spent vault.** The recorder, every key that signs the record or its move,
+and every judge of the move read it from their chain: the rung whose output 0 the move spends
+(DEP-03 §Fee ladder). They build the move from that outpoint and that `V`, and a key refuses a
+record whose `rotation_rungs` are not the move it builds so. A vault whose value is the books less
+none of its record's rung fees is not built on.
+
+A reader with no chain folds the record on the ledger alone. It computes the amounts above for
+`V = (reserves_amount + collateral_amount) / 1000 − Δ_k` for each rung fee `Δ_k` the ledger keeps for
+the vault (DEP-03 §Fee ladder), in rung order, and takes the first `k` for which `reserves_amount`
+and `collateral_amount` come out as the record states them. With none, the record is
+non-conforming. The credits it applies are those of that `k`. The rung fees of the vault the removal
+makes are those of its own move: `fee_i − fee_0` for each rung when the operator stays, `0` alone
+otherwise.
+
+The recorded amounts do not always tell two rungs apart: with stake outputs `reserves_amount` is
+`1000 × keep` whichever rung made the vault. That is harmless where the credits agree too, and they
+differ only where the stake does not cover the uncredited payments (`Σ u > 1000 × stake_0`). So
+that every reader credits alike, a key MUST NOT record or sign a removal for which the first `k`
+above gives credits other than those of the rung its chain shows. Such a removal needs a splice-in,
+as one that cannot meet a MUST above does: with the payments covered the credits are `u_j` from
+every rung.
 
 ### 7. Vacancy
 

@@ -112,6 +112,30 @@ judge MUST NOT read the rung from the unspent output set: once the vault is spen
 and a fall back to rung 0's recorded amounts rebuilds the next move of a bumped vault `1000 × Δ_i`
 msats off, so the judge challenges an authorised spend.
 
+Every move of a vault is built from the rung that made it. With `Δ` the extra fee of the rung that
+confirmed (`0` for rung 0), the vault holds `(reserves_amount + collateral_amount) / 1000 − Δ` sats,
+and that is the value its next move spends and signs for: the next rotation's `old vault`, and the
+`V` of a removal (DEP-23 §6). The reserves are the record's. The collateral is the record's less
+`1000 × Δ`: the next record's `collateral_amount` states it again, exactly, so a vault's books are
+off by a rung's fee only between a higher rung's confirmation and the next record.
+
+A ledger's reader that sees no chain cannot tell which rung confirmed, and a record does not name
+the outpoint it spends. It does not need to: the extra fees are fixed by the ledger and the
+record. With each vault the fold keeps the **rung fees** of the move that made it, `Δ_0 = 0, Δ_1, …`,
+one per rung the record names:
+
+- a rotating `QuorumBegin`: `Δ_i = (2^i − 1) × fee_0`, `fee_0 = m × rotation_vsize` over the outputs
+  the rotation pays (the new vault, the due exits and spin-outs in recorded order, the anchor) and
+  its splice term, all read from the ledger as it stood before the record. The splice term is the
+  vault's own script's for a credited migration output (DEP-20 §8.3) and a key's otherwise;
+- a `QuorumRemoval` with the operator in place: `Δ_i = fee_i − fee_0` of its own move (DEP-23 §6);
+- any other record that makes a vault (a first `QuorumBegin`, a removal whose stake outputs bear
+  the fee, a removal with one rung): `Δ_0 = 0` alone.
+
+A rule that needs the vault's value without a chain reads it as the books less one of these (DEP-23
+§6 says which). A node with a chain reads the rung there, and refuses to build on a vault whose
+value is the books less none of them.
+
 ### Reference feerate
 
 A rotating `QuorumBegin` records `reference_feerate_sat_vb` (DEP-02 type 292); it governs the next
@@ -152,10 +176,17 @@ for a `QuorumBegin` that already names it:
 4. The operator assembles every rung, broadcasts rung 0, and publishes each rung as a **Rotation
    Transaction** event (Kind 9107, DEP-04: `{ledger_id, sequence, rung, tx}`), so any member or
    watcher can broadcast it. Every holder of the rungs (the operator, the cosigners, any watcher) MUST
-   keep broadcasting while no rung has confirmed, and broadcasts rung `min(k − 1, ⌊(tip − h) / 6⌋)`,
-   `h` the `QuorumBegin`'s signed height: rung i once the `QuorumBegin` is 6·i blocks old, a BIP-125
-   replacement of the one below. Every holder computes the same schedule, so all push the same rung
-   (policy, not consensus).
+   keep broadcasting while no rung has confirmed. It broadcasts rung 0 first, whatever the age of the
+   record. It broadcasts rung `i + 1`, a BIP-125 replacement of rung `i`, only once rung `i` has been
+   broadcast (by itself, or by another holder: its own mempool shows it) and 6 blocks have been mined
+   since the holder first broadcast or saw it, with no rung confirmed. Until then it keeps
+   broadcasting the highest rung broadcast so far. The clock is each rung's own and never the
+   record's: a move whose signatures came late, or whose holders were down when it was recorded,
+   starts at rung 0 and pays rung 0's fee. A holder that does not know whether a rung was broadcast
+   (it restarted, say) takes it as not broadcast, and begins from the highest rung its mempool shows,
+   or from rung 0. Holders that see the same mempool move up together; one that lags broadcasts a
+   lower rung, which the network refuses as a replacement and which costs nothing (policy, not
+   consensus).
 5. If the old vault is spent by any other transaction, that spend is an `UnauthorizedVaultSpend`
    (DEP-06).
 
