@@ -509,7 +509,8 @@ The proof types are DEP-06's. This section says how each reads against a vault a
   the accused cosigns with a `member_ledger_hash` that reaches the proof. It is judged by what the
   accused's own signatures reach, never by a height someone else wrote. The answer is the accused's
   own `DisputeEnter` (§5), on its declared ledger, within `dispute_response_blocks` by that ledger's
-  heights. The evidence carries each step of the reach (DEP-06 §Proof Construction).
+  heights, carrying the proof in whichever form: one fault earns one entry, by `same_fault` (DEP-06;
+  vector `answered_dereliction.json`). The evidence carries each step of the reach (DEP-06 §Proof Construction).
   A proof that a spend challenge lapsed (above) is the one case in which a key that holds a proof
   MUST NOT yet enter it: not before its own window ends. For such a proof the window to enter
   therefore opens when that window ends (`T`, DEP-06 §Spend challenge, *The window is the judge's
