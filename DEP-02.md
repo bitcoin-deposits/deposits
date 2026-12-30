@@ -29,7 +29,42 @@ All structures use Type-Length-Value encoding with BigSize varints, compatible w
 
     [BigSize: type] [BigSize: length] [length bytes: value]
 
-Records are ordered by type number. All current field types are even. Odd types are reserved for future forward-compatible extensions that unknown implementations may safely ignore.
+### Reading a record
+
+A stream of records reads whole or not at all. What breaks one of these rules is no operation and no
+update: nothing is taken from it, by a default or otherwise, and no signature makes it valid. An update
+whose operation does not read changes no replica, and so nothing can follow it.
+
+1. Types ascend strictly: none twice, none out of order.
+2. Types and lengths are in the shortest BigSize form, and the stream ends where a record ends.
+3. An unknown **even** type is an error; an unknown **odd** type is skipped. A type is unknown to an
+   operation when its table gives no such field, also where another operation has one.
+4. A field the table does not mark optional MUST be there.
+5. A field has exactly its size. A bool is one byte, 0 or 1. A public key is 33 bytes, 02 or 03 and the x
+   of a point of the curve. Text is well-formed UTF-8, and is hashed as those bytes wherever it is hashed
+   (a deposit id, a ledger id, a preimage).
+6. A list of fixed-size entries (keys, ledger ids, txids, outputs, cosignatures) is whole entries and
+   nothing after them. A list of none is said by leaving an optional field out, so an operation has one
+   encoding. The same holds for a manifest.
+7. A witness is a BigSize count and that many length-prefixed elements, and nothing after them: at most
+   1,000 elements of at most 520 bytes.
+8. A balance commitment's two fields (§Balance commitments) are both there or both absent.
+9. A discriminant that §Operations does not list is no operation. That includes those of earlier designs.
+
+Hashes and signatures are over the bytes as they were sent, skipped records included, never over what a
+reader would write for them. That includes an operation's own id, `SHA256` of its TLV bytes (DEP-20 §3,
+§8.3): a reader that drops a skipped record and hashes the rest knows an `ExitRequest` by another id than
+its depositor does, and its `ExitCancel` finds nothing.
+
+An event carries an update as base64 (RFC 4648 §4) in its one form: the standard alphabet, padded, with
+no whitespace and no bits left over. Any other text is no update.
+
+**The operator reads its own operation first.** Before it signs an operation or asks anyone for a
+cosignature, an operator MUST read it back from the bytes it would sign, and judge what it read, as a
+member will. A request's field that is empty or malformed is refused there. Otherwise every member refuses
+the draft, and whoever sent the request has the operator asking for cosignatures it can never get.
+
+Vector: `vectors/record_forms.json` (which bytes read, which texts are an update, and the ids of operations with skipped records).
 
 ## Signed Ledger Update
 
@@ -423,7 +458,7 @@ stay valid. See DEP-10 §"Operator-direct pay" for the settlement model.
 | 420 | role | 1 | QuorumAddMember (DEP-23 §2: 0 member, 1 standby) |
 | 421 | collateral_return | variable | QuorumBegin (odd, optional; DEP-23 §6: the script an absent operator's stake is returned to) |
 | 422 | succession_max_msats | 8 | QuorumAddMember (DEP-23 §8.2: the most collateral the key will bring as successor) |
-| 424 | removed_keys | N*33 | QuorumRemoval (concatenated 33-byte pubkeys, ascending; may be empty) |
+| 424 | removed_keys | N*33 | QuorumRemoval (concatenated 33-byte pubkeys, ascending; left out when there are none) |
 | 426 | removal_proofs | variable | QuorumRemoval (a JSON array of DEP-06 proofs in their JSON form, UTF-8) |
 | 428 | vacate_reason | 1 | QuorumRemoval (present when the operator is removed: 1 fraud, 2 inactive, 3 expired, 4 resigned) |
 | 430 | vacate_height | 4 | QuorumRemoval (with 428, reasons 2 to 4) |
