@@ -440,7 +440,14 @@ later, as a judge that cannot read the relay does for any spend. Nor does it lap
 chain did not answer for an output the rebuild reads: an unanswered
 question is never "no such output", and is asked again. A verifier receiving a lapsed proof
 does the same before accepting it. A judge rebuilds from its own copy of the spent ledger's chain
-plus the answer. Vector: `vault_spend_anchor.txt` (`judge` lines).
+plus the answer. What an input of the move other than the vault held (a splice-in: DEP-20 §4,
+DEP-23 §6) it reads from the spend itself, whose signatures commit to the amount and the script of
+every input, or from the transaction that made that output; never from the unspent outputs, where a
+move that has confirmed no longer shows its own splice-in (signet rehearsal, 2026-12-30: every
+rotation with a splice-in was challenged by every key once it was in a block, its signers among
+them, and where the run outlasted the window they were proven). A spend that does not spend the
+splice-in its record names is not rebuilt from that record. Vector: `vault_spend_anchor.txt`
+(`judge` lines).
 
 **The window is the judge's own (2026-12-17; proposed decision 45).** A lapsed proof says that a challenge went
 unanswered. Only its challenger says that the challenge was ever published, and it carries whatever height its
