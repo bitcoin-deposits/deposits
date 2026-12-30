@@ -416,8 +416,13 @@ Challenge Answer events, Kind 9112), in any order and on any fork:
    that is, byte for byte without its witnesses, the spend.
 
 A node never presents a proof against its own key: its own signature in a witness is evidence of its
-own conduct, and a judgement that calls it theft is a fault in the judge. It SHOULD say so loudly and
-judge the other signers on.
+own conduct, and a judgement that calls it theft is a fault in the judge. Nor does it challenge such a
+spend, prove it against any other signer, or take a lapsed proof over it from anyone: it signed the
+spend as the byte-identical rebuild from a final record (below, *Why this cannot frame an honest
+signer*), so it knows that the spend has an answer whatever its judge finds now, and a proof over it
+would be one it knows to be false. It MUST say so loudly, and it answers a challenge of the spend
+with the record as any holder does. The keys that did not sign the spend judge it as they judge any
+spend. A removal that stands on a lapsed proof (*An answer that comes late*) stands for this node too.
 
 A spend with an answer is excused. A spend without an anchor is proven at once (unanchored form). For
 an anchored spend without an answer, the judge does not prove anything. It records a challenge: it
