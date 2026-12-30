@@ -237,7 +237,11 @@ rotate it out. Check 2 lets the quorum remove the key only when it has not.
 **Where a proof is entered.** A member or standby that holds a proof against the operator or a key
 of a ledger it serves MUST record a `DisputeEnter` (disc 54) carrying it (`fraud_proof`, type 345) on
 its own declared ledger, within `dispute_response_blocks` (for a proof that a spend challenge
-lapsed, counted from the end of the key's own window: §10). It does not fork the accused ledger. Its
+lapsed, counted from the end of the key's own window: §10). It does not fork the accused ledger. On
+the ledger it is recorded on it is an update like any other: that ledger's operator signs it, its
+quorum cosigns it to the threshold of any update that is no record (§4), it changes no state, and
+the ledger goes on after it. A `DisputeEnter` by anyone else is no update of that ledger, a member
+of its quorum included (vector `own_dispute_enter.json`). The recorder's
 next cosignatures then carry a tip that reaches the proof, which starts the same clock for every key
 that cosigns alongside it (§10, dereliction).
 
